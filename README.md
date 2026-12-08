@@ -38,7 +38,7 @@ El sitio público y el panel funcionan con datos reales en Firestore. Lo que que
 
 - **Salidas**: crear, editar, duplicar y borrar salidas; armar las semanas del Club de Verano; subir fotos de cada salida.
 - **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV). Incluye **Contactos para WhatsApp (.vcf)** y **Copiar teléfonos**: ver *Difusión de WhatsApp*.
-- **Inscripción sin pago en el sitio**: en cada salida publicada, el panel muestra un enlace secreto. Ver *Pago por fuera*.
+- **Inscripción sin pago en el sitio**: el enlace secreto está arriba en la página de editar cada salida publicada y en el botón «Copiar enlace sin pago» de Inscritos. Ver *Pago por fuera*.
 - **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran de Storage al guardar.
 - **Encuesta**: resumen de respuestas y borrar las que no sirvan.
 - **Contenido**: textos de la página de inicio y fotos (portada, quiénes somos y galería, con formato normal, ancha, alta o grande). Lo que no se edite usa los textos de `src/lib/site.ts`.

@@ -40,11 +40,11 @@ export default async function EditarSalida({ params, searchParams }: Props) {
           Salida creada. {salida.estado === "publicada" ? "Ya aparece en el sitio (puede tardar hasta un minuto)." : ""}
         </p>
       )}
-      <FormularioSalida salida={salida} />
-      <FotosSalida id={id} fotosIniciales={salida.fotos} />
       {salida.estado !== "borrador" && (
         <EnlaceSinPago url={`${urlSitio()}/salidas/${id}/inscripcion?k=${tokenEnlaceExterno(id)}`} />
       )}
+      <FormularioSalida salida={salida} />
+      <FotosSalida id={id} fotosIniciales={salida.fotos} />
       <AccionesSalida id={id} />
     </>
   );
