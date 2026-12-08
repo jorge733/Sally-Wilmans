@@ -17,7 +17,7 @@ export function EnlaceSinPago({ url }: { url: string }) {
   }
 
   return (
-    <section className="mt-10 rounded-2xl border border-linea p-6">
+    <section className="mb-8 rounded-2xl border-2 border-bosque/40 bg-white p-6">
       <h2 className="font-semibold">Inscripción sin pago en el sitio</h2>
       <p className="mt-1 text-sm text-gris">
         Para quienes pagan por fuera (transferencia, efectivo). Con este enlace llenan la misma ficha, el cupo queda
