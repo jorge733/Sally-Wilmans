@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { obtenerSalida } from "@/lib/data";
 import { FormularioSalida } from "../FormularioSalida";
 import { AccionesSalida } from "./AccionesSalida";
+import { tokenEnlaceExterno } from "@/lib/enlace-externo";
+import { urlSitio } from "@/lib/site";
+import { EnlaceSinPago } from "./EnlaceSinPago";
 import { FotosSalida } from "./FotosSalida";
 
 export const metadata = { title: "Editar salida" };
@@ -39,6 +42,9 @@ export default async function EditarSalida({ params, searchParams }: Props) {
       )}
       <FormularioSalida salida={salida} />
       <FotosSalida id={id} fotosIniciales={salida.fotos} />
+      {salida.estado !== "borrador" && (
+        <EnlaceSinPago url={`${urlSitio()}/salidas/${id}/inscripcion?k=${tokenEnlaceExterno(id)}`} />
+      )}
       <AccionesSalida id={id} />
     </>
   );

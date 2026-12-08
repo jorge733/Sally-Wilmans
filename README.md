@@ -37,7 +37,8 @@ El sitio público y el panel funcionan con datos reales en Firestore. Lo que que
 ## Panel (/admin)
 
 - **Salidas**: crear, editar, duplicar y borrar salidas; armar las semanas del Club de Verano; subir fotos de cada salida.
-- **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV).
+- **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV). Incluye **Contactos para WhatsApp (.vcf)** y **Copiar teléfonos**: ver *Difusión de WhatsApp*.
+- **Inscripción sin pago en el sitio**: en cada salida publicada, el panel muestra un enlace secreto. Ver *Pago por fuera*.
 - **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran de Storage al guardar.
 - **Encuesta**: resumen de respuestas y borrar las que no sirvan.
 - **Contenido**: textos de la página de inicio y fotos (portada, quiénes somos y galería, con formato normal, ancha, alta o grande). Lo que no se edite usa los textos de `src/lib/site.ts`.
@@ -48,6 +49,25 @@ Acceso:
 - Se entra con una sola clave, guardada en Vercel como `ADMIN_PASSWORD` (variable secreta).
 - La sesión dura 7 días, en una cookie firmada con `SESSION_SECRET`. Si cambias `SESSION_SECRET`, se cierran todas las sesiones.
 - Para cambiar la clave: Vercel → Settings → Environment Variables → `ADMIN_PASSWORD`, y volver a publicar.
+
+## Difusión de WhatsApp
+
+WhatsApp no deja que una web agregue contactos ni envíe difusiones sola: la lista de difusión solo recibe a quienes ya están en la agenda de Sally. Por eso el panel deja todo listo:
+
+1. En **Inscritos** de la salida, «Contactos para WhatsApp (.vcf)» descarga a los apoderados (pagados y por confirmar), con el teléfono normalizado a +56. Cada contacto se llama «Nombre – Club Montaña – Salida».
+2. Sally abre el archivo en su celular e importa los contactos.
+3. En WhatsApp: Nueva difusión, y busca «Club Montaña» para elegirlos todos. Tope: 256 contactos por lista.
+
+«Copiar teléfonos» copia los números por si prefiere otra vía. Teléfonos que no se pueden leer se omiten.
+
+## Pago por fuera
+
+Para quienes no compran en el sitio, cada salida tiene un enlace secreto (`/salidas/[id]/inscripcion?k=...`, visible al final de la página de la salida en el panel). Con él llenan la misma ficha, pero no pasan por Flow:
+
+- La inscripción queda `por_confirmar` con `origen: "externo"`: el cupo se toma de inmediato y no vence.
+- Llegan los correos (resumen al apoderado y aviso a Sally).
+- En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
+- El enlace sale de firmar el id de la salida con `SESSION_SECRET` (`src/lib/enlace-externo.ts`): no se guarda y no se puede adivinar. Cambiar `SESSION_SECRET` cambia todos los enlaces.
 
 ## Firebase
 

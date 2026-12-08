@@ -43,9 +43,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       "Tel. emergencia",
       "Comentarios",
       "N.º inscripción",
+      "Pago",
     ],
   ];
-  for (const i of inscripciones.filter((x) => x.estado === "pagada")) {
+  for (const i of inscripciones.filter((x) => x.estado === "pagada" || x.estado === "por_confirmar")) {
     for (const n of i.ninos) {
       filas.push([
         n.nombre,
@@ -79,6 +80,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         i.emergencia.telefono,
         i.comentarios ?? "",
         i.id,
+        i.estado === "por_confirmar" ? "Por confirmar (pago por fuera)" : i.origen === "externo" ? "Pagada por fuera" : "Pagada en el sitio",
       ]);
     }
   }

@@ -149,3 +149,15 @@ export function rutValido(v: string): boolean {
   const dv = 11 - (suma % 11);
   return m[2] === (dv === 11 ? "0" : dv === 10 ? "K" : String(dv));
 }
+
+/**
+ * Teléfono chileno en formato internacional (+569XXXXXXXX), o null si no se puede leer.
+ * Acepta «9 1234 5678», «+56 9 1234 5678», «56912345678», «912345678», «0912345678», etc.
+ */
+export function telefonoInternacional(v: string): string | null {
+  let d = v.replace(/\D/g, "").replace(/^0+/, "");
+  if (d.startsWith("56") && d.length >= 11) d = d.slice(2);
+  if (/^9\d{8}$/.test(d)) return `+56${d}`;
+  if (/^[2-9]\d{8}$/.test(d)) return `+56${d}`; // fijo
+  return null;
+}

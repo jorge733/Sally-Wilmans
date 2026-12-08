@@ -7,6 +7,9 @@ import { db } from "@/lib/firebase-admin";
 import { edades, nombreNino, normalizarRut, rutValido } from "@/lib/format";
 import { GRUPOS_SANGUINEOS } from "@/lib/types";
 import { cancelarReserva, ErrorInscripcion, registrarPago, reservar } from "@/lib/inscripciones";
+import { tokenExternoValido } from "@/lib/enlace-externo";
+import { enviarAvisosInscripcion } from "@/lib/email";
+import { aSalida } from "@/lib/data";
 
 const texto = (max: number, mensaje: string) => z.string().trim().min(1, mensaje).max(max);
 
@@ -58,6 +61,63 @@ const esquema = z.object({
 });
 
 export type DatosFicha = z.input<typeof esquema>;
+
+/**
+ * Ficha para quienes no pagan en el sitio (el pago se coordina directo con Sally).
+ * Solo funciona con el enlace secreto de la salida. Toma el cupo y avisa por correo,
+ * sin pasar por Flow; Sally confirma el pago desde el panel.
+ */
+export async function inscribirSinPago(
+  datos: DatosFicha,
+  token: string,
+): Promise<{ ok: true; inscripcionId: string } | { ok: false; error: string }> {
+  const r = esquema.safeParse(datos);
+  if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Revisa los datos de la ficha" };
+  const d = r.data;
+  if (!tokenExternoValido(d.salidaId, token)) {
+    return { ok: false, error: "Este enlace no es válido. Pide a Sally que te lo envíe de nuevo." };
+  }
+
+  const [salida, ajustes] = await Promise.all([obtenerSalida(d.salidaId), obtenerAjustes()]);
+  if (!salida) return { ok: false, error: "La salida no existe." };
+  const fuera = d.ninos.find((n) => n.edad < salida.edadMin || n.edad > salida.edadMax);
+  if (fuera) {
+    return {
+      ok: false,
+      error: `${nombreNino(fuera)} no está en el rango de edad de esta salida (${edades(salida.edadMin, salida.edadMax)}).`,
+    };
+  }
+
+  try {
+    const insc = await reservar({
+      salidaId: salida.id,
+      apoderado: { ...d.apoderado, email: d.apoderado.email.toLowerCase() },
+      emergencia: d.emergencia,
+      retiro: d.retiro,
+      centroMedico: d.centroMedico,
+      comentarios: d.comentarios,
+      ninos: d.ninos,
+      dias: d.dias,
+      textoAutorizacion: ajustes.textoAutorizacion,
+      externa: true,
+    });
+    const ref = db.collection("inscripciones").doc(insc.id);
+    await ref.update({ avisosEnviados: true });
+    try {
+      const fresca = await db.collection("salidas").doc(salida.id).get();
+      await enviarAvisosInscripcion({ ...insc, avisosEnviados: true }, aSalida(fresca));
+    } catch (e) {
+      // La ficha ya quedó guardada y Sally la ve en el panel; el correo no debe frenar al apoderado.
+      console.error("No se pudieron enviar los avisos de la ficha sin pago", e);
+      await ref.update({ avisosEnviados: false }).catch(() => {});
+    }
+    return { ok: true, inscripcionId: insc.id };
+  } catch (e) {
+    if (e instanceof ErrorInscripcion) return { ok: false, error: e.message };
+    console.error("No se pudo guardar la ficha sin pago", e);
+    return { ok: false, error: "No pudimos guardar la ficha. Intenta de nuevo en unos minutos." };
+  }
+}
 
 export type ResultadoInscripcion =
   | { ok: true; inscripcionId: string; urlPago: string | null }

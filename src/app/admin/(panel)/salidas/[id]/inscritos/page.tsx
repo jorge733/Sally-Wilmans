@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { inscripcionesDeSalida, obtenerSalida } from "@/lib/data";
-import { clp, edadNino, edades, fechaHora, fechaLarga, fechaSalida, hayDato, nombreNino, rangoDias } from "@/lib/format";
+import { clp, edadNino, edades, fechaHora, fechaLarga, fechaSalida, hayDato, nombreNino, rangoDias, telefonoInternacional } from "@/lib/format";
 import { diasInscritos, diasSemana, semanaCompleta, textoSemanaInscrita, tomadosEn } from "@/lib/salida-utils";
+import { AccionesPago } from "./AccionesPago";
+import { BotonCopiarTelefonos } from "./BotonCopiarTelefonos";
 import { BotonImprimir } from "./BotonImprimir";
 
 export const metadata = { title: "Inscritos" };
@@ -22,7 +24,9 @@ export default async function Inscritos({ params, searchParams }: Props) {
   };
   /** Lo que eligió la inscripción en la semana filtrada. */
   const eleccionSemana = (i: (typeof todas)[number]) => (semana ? i.semanas?.find((w) => w.id === semana.id) : undefined);
-  const pagadas = todas.filter((i) => i.estado === "pagada" && enSemana(i));
+  // Las fichas sin pago en el sitio (por confirmar) también tienen el cupo tomado: se listan junto a las pagadas.
+  const pagadas = todas.filter((i) => (i.estado === "pagada" || i.estado === "por_confirmar") && enSemana(i));
+  const telefonos = [...new Set(pagadas.map((i) => telefonoInternacional(i.apoderado.telefono)).filter((t): t is string => Boolean(t)))];
   const pendientes = todas.filter((i) => i.estado === "pendiente" && i.expiraEn > Date.now() && enSemana(i));
   const nombreSemana = (w: { inicio: string; fin: string }) => rangoDias(w.inicio, w.fin);
   const ninos = pagadas.flatMap((i) => i.ninos.map((n) => ({ ...n, insc: i })));
@@ -47,6 +51,10 @@ export default async function Inscritos({ params, searchParams }: Props) {
           <a href={`/admin/salidas/${id}/inscritos/csv`} className="btn btn-secundario px-4 py-2 text-sm text-marca">
             Descargar planilla
           </a>
+          <a href={`/admin/salidas/${id}/inscritos/contactos`} className="btn btn-secundario px-4 py-2 text-sm text-marca">
+            Contactos para WhatsApp (.vcf)
+          </a>
+          <BotonCopiarTelefonos telefonos={telefonos} />
           <BotonImprimir />
         </div>
       </div>
@@ -151,7 +159,7 @@ export default async function Inscritos({ params, searchParams }: Props) {
 
       {ninos.length === 0 ? (
         <p className="mt-8 rounded-2xl border border-dashed border-linea bg-white p-10 text-center text-gris">
-          Todavía no hay inscripciones pagadas {dia ? "para este día" : semana ? "en esta semana" : "en esta salida"}.
+          Todavía no hay inscripciones {dia ? "para este día" : semana ? "en esta semana" : "en esta salida"}.
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-2xl bg-white">
@@ -174,6 +182,20 @@ export default async function Inscritos({ params, searchParams }: Props) {
                     <b>{nombreNino(n)}</b>
                     <div className="text-gris">{edadNino(n)}</div>
                     {n.rut && <div className="text-gris">{n.rut}</div>}
+                    {n.insc.origen === "externo" && (
+                      <div className="mt-1">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            n.insc.estado === "por_confirmar" ? "bg-acento/15 text-acento" : "bg-bosque/15 text-bosque"
+                          }`}
+                        >
+                          {n.insc.estado === "por_confirmar" ? "Pago por confirmar" : "Pago por fuera"}
+                        </span>
+                        <div className="no-print">
+                          <AccionesPago id={n.insc.id} salidaId={id} confirmada={n.insc.estado === "pagada"} />
+                        </div>
+                      </div>
+                    )}
                   </td>
                   {salida.semanas.length > 0 && !dia && (
                     <td className="p-3">

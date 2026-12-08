@@ -64,6 +64,7 @@ function filas(pares: [string, string][]): string {
 
 export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida): Promise<void> {
   const ajustes = await obtenerAjustes();
+  const externa = insc.origen === "externo";
   const ninos = insc.ninos.map((n) => `${esc(nombreNino(n))} (${edadNino(n)})`).join("<br>");
   const semanas = insc.semanas?.length
     ? insc.semanas.map((w) => `${textoSemanaInscrita(w)} (${clp(w.precio)} por niño)`).join("<br>")
@@ -75,7 +76,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     ["Lugar", esc(salida.lugar)],
     ["Punto de encuentro", esc(salida.puntoEncuentro || "Se avisará por WhatsApp")],
     ["Inscritos", ninos],
-    ["Total pagado", clp(insc.total)],
+    ...(externa ? [] : [["Total pagado", clp(insc.total)] as [string, string]]),
     ["N.º de inscripción", insc.id],
   ]);
   const llevar = salida.queLlevar.length
@@ -91,8 +92,12 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     : "";
 
   const apoderado = marco(
-    "¡Inscripción confirmada!",
-    `<p>Hola ${esc(insc.apoderado.nombre.split(" ")[0])}, recibimos tu pago. Este es tu comprobante:</p>${detalle}${llevar}${devoluciones}${contacto}<p>Nos vemos en la montaña.<br>${SITIO.nombre}</p>`,
+    externa ? "¡Ficha recibida!" : "¡Inscripción confirmada!",
+    `<p>Hola ${esc(insc.apoderado.nombre.split(" ")[0])}, ${
+      externa
+        ? "recibimos la ficha de inscripción y tu cupo quedó guardado. Sally confirmará tu pago por WhatsApp. Este es el resumen:"
+        : "recibimos tu pago. Este es tu comprobante:"
+    }</p>${detalle}${llevar}${devoluciones}${contacto}<p>Nos vemos en la montaña.<br>${SITIO.nombre}</p>`,
   );
 
   const fichas = insc.ninos
@@ -106,7 +111,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     )
     .join("");
   const aviso = marco(
-    "Nueva inscripción pagada",
+    externa ? "Nueva ficha sin pago en el sitio" : "Nueva inscripción pagada",
     `${filas([
       ["Salida", `${esc(salida.titulo)} · ${fechaSalida(salida)}`],
       ...(semanas ? [["Fechas", semanas] as [string, string]] : []),
@@ -115,7 +120,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
       ...(insc.retiro ? [["Retira", `${esc(insc.retiro.nombre)}<br>${esc(insc.retiro.telefono)}`] as [string, string]] : []),
       ...(insc.centroMedico ? [["Centro médico", esc(insc.centroMedico)] as [string, string]] : []),
       ...(insc.comentarios ? [["Comentarios", esc(insc.comentarios).replace(/\n/g, "<br>")] as [string, string]] : []),
-      ["Total", clp(insc.total)],
+      ["Total", externa ? `${clp(insc.total)} (por confirmar en el panel)` : clp(insc.total)],
       semanas
         ? [
             "Cupos",
@@ -137,8 +142,8 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
 
   const avisoA = process.env.ADMIN_NOTIFY_EMAIL || ajustes.email;
   await Promise.all([
-    enviar(insc.apoderado.email, `Inscripción confirmada: ${salida.titulo}`, apoderado, `insc-${insc.id}-apoderado`, ajustes.email || undefined),
-    avisoA ? enviar(avisoA, `Nueva inscripción: ${salida.titulo} (${insc.cantidad})`, aviso, `insc-${insc.id}-aviso`, insc.apoderado.email) : null,
+    enviar(insc.apoderado.email, externa ? `Ficha recibida: ${salida.titulo}` : `Inscripción confirmada: ${salida.titulo}`, apoderado, `insc-${insc.id}-apoderado`, ajustes.email || undefined),
+    avisoA ? enviar(avisoA, `${externa ? "Nueva ficha sin pago" : "Nueva inscripción"}: ${salida.titulo} (${insc.cantidad})`, aviso, `insc-${insc.id}-aviso`, insc.apoderado.email) : null,
   ]);
 }
 

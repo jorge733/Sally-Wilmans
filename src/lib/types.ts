@@ -74,7 +74,8 @@ export interface FotoSalida {
   alt: string;
 }
 
-export type EstadoInscripcion = "pendiente" | "pagada" | "rechazada" | "expirada" | "anulada";
+/** "por_confirmar": ficha enviada por el enlace sin pago; el cupo está tomado y Sally confirma el pago a mano. */
+export type EstadoInscripcion = "pendiente" | "por_confirmar" | "pagada" | "rechazada" | "expirada" | "anulada";
 
 export interface Nino {
   /** Nombres (en inscripciones antiguas, el nombre completo) */
@@ -151,6 +152,8 @@ export interface Inscripcion {
     /** 1 pendiente · 2 pagado · 3 rechazado · 4 anulado */
     status: number | null;
   };
+  /** "externo": ficha completada sin pagar en el sitio (el pago se coordina con Sally) */
+  origen?: "web" | "externo";
   avisosEnviados: boolean;
   creadoEn: number;
   expiraEn: number;
