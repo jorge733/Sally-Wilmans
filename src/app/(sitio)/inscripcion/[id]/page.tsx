@@ -40,7 +40,38 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
 
   let contenido: React.ReactNode;
 
-  if (insc.estado === "pagada") {
+  if (insc.estado === "por_confirmar") {
+    contenido = (
+      <>
+        <div className="rounded-2xl bg-white p-8 text-center">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-bosque text-white">
+            <IconoCheck className="size-8" />
+          </div>
+          <h1 className="mt-4 text-3xl font-semibold text-marca">¡Ficha recibida!</h1>
+          <p className="mt-2 text-gris">
+            Tu cupo quedó guardado. Sally confirmará tu pago por WhatsApp. Enviamos un resumen a{" "}
+            <b className="text-tinta">{insc.apoderado.email}</b>.
+          </p>
+        </div>
+        {resumen}
+        <div className="rounded-2xl bg-white p-6 text-sm">
+          <h2 className="text-xl font-semibold text-marca">Inscritos</h2>
+          <div className="mt-3 font-semibold">
+            {insc.ninos.map((n, i) => (
+              <div key={i}>
+                {nombreNino(n)} ({edadNino(n)})
+              </div>
+            ))}
+          </div>
+          {salida?.puntoEncuentro && (
+            <p className="mt-4">
+              <span className="text-gris">Punto de encuentro:</span> <b>{salida.puntoEncuentro}</b>
+            </p>
+          )}
+        </div>
+      </>
+    );
+  } else if (insc.estado === "pagada") {
     contenido = (
       <>
         <div className="rounded-2xl bg-white p-8 text-center">
@@ -162,7 +193,7 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
     <div className="bg-crema pt-[calc(var(--alto-encabezado)+2.5rem)] pb-10 sm:pt-[calc(var(--alto-encabezado)+3.5rem)] sm:pb-14">
       <div className="mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
         {contenido}
-        {insc.estado !== "pagada" && resumen}
+        {insc.estado !== "pagada" && insc.estado !== "por_confirmar" && resumen}
       </div>
     </div>
   );

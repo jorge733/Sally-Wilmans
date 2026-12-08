@@ -39,6 +39,8 @@ export interface DatosInscripcion {
   /** Días elegidos, YYYY-MM-DD (solo en salidas por semanas; una semana completa = todos sus días) */
   dias: string[];
   textoAutorizacion: string;
+  /** Ficha sin pago en el sitio: el cupo queda tomado hasta que Sally confirme o anule. */
+  externa?: boolean;
 }
 
 /**
@@ -165,13 +167,14 @@ export async function reservar(datos: DatosInscripcion): Promise<Inscripcion> {
       cantidad,
       precioUnitario,
       total: precioUnitario * cantidad,
-      estado: "pendiente",
+      estado: datos.externa ? "por_confirmar" : "pendiente",
+      ...(datos.externa ? { origen: "externo" as const } : {}),
       cupoReservado: true,
       sobrecupo: false,
       flow: { token: null, flowOrder: null, url: null, status: null },
       avisosEnviados: false,
       creadoEn: ahora,
-      expiraEn: ahora + MINUTOS_RESERVA * 60_000,
+      expiraEn: datos.externa ? 0 : ahora + MINUTOS_RESERVA * 60_000,
       pagadoEn: null,
     };
     tx.set(inscRef, insc);
@@ -199,6 +202,33 @@ export async function cancelarReserva(inscripcionId: string): Promise<void> {
     const salidaSnap = await tx.get(salidaRef);
     tx.update(ref, { estado: "expirada", cupoReservado: false });
     if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
+  });
+}
+
+/** Sally confirma que recibió el pago de una ficha sin pago en el sitio. */
+export async function confirmarPagoExterno(inscripcionId: string): Promise<void> {
+  const ref = db.collection("inscripciones").doc(inscripcionId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("estado") !== "por_confirmar") return;
+    tx.update(ref, { estado: "pagada", pagadoEn: Date.now() });
+  });
+}
+
+/** Sally anula una inscripción sin pago en el sitio (o ya confirmada): el cupo vuelve a quedar libre. */
+export async function anularInscripcionExterna(inscripcionId: string): Promise<void> {
+  const ref = db.collection("inscripciones").doc(inscripcionId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("origen") !== "externo") return;
+    const estado = snap.get("estado");
+    if (estado !== "por_confirmar" && estado !== "pagada") return;
+    const salidaRef = db.collection("salidas").doc(snap.get("salidaId"));
+    const salidaSnap = await tx.get(salidaRef);
+    tx.update(ref, { estado: "anulada", cupoReservado: false });
+    if (snap.get("cupoReservado") && salidaSnap.exists) {
+      tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
+    }
   });
 }
 

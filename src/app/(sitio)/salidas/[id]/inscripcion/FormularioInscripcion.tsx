@@ -6,7 +6,7 @@ import { IconoFlecha } from "@/components/Iconos";
 import { clp, edades, fechaSalida, nombreNino, rutValido } from "@/lib/format";
 import { diasSemana, libresDia, precioEleccion, textoSemanaInscrita } from "@/lib/salida-utils";
 import { GRUPOS_SANGUINEOS, type Salida } from "@/lib/types";
-import { iniciarInscripcion, simularPago, type DatosFicha } from "./acciones";
+import { iniciarInscripcion, inscribirSinPago, simularPago, type DatosFicha } from "./acciones";
 
 type NinoFicha = DatosFicha["ninos"][number];
 import { SelectorSemanas } from "./SelectorSemanas";
@@ -31,12 +31,15 @@ export function FormularioInscripcion({
   maxNinos: maxNinosSalida,
   diasAbiertos,
   textoAutorizacion,
+  tokenSinPago,
 }: {
   salida: Salida;
   maxNinos: number;
   /** Días (YYYY-MM-DD) que todavía reciben inscripciones (salidas por semanas) */
   diasAbiertos: string[];
   textoAutorizacion: string;
+  /** Con el enlace secreto de Sally: la ficha se envía sin pagar en el sitio */
+  tokenSinPago?: string;
 }) {
   const [paso, setPaso] = useState<Paso>("ficha");
   const [ninos, setNinos] = useState<NinoFicha[]>([ninoVacio()]);
@@ -116,7 +119,7 @@ export function FormularioInscripcion({
     setError("");
     setProcesando(true);
     try {
-      const r = await iniciarInscripcion({
+      const ficha: DatosFicha = {
         salidaId: salida.id,
         dias: elegidos,
         ninos,
@@ -127,7 +130,18 @@ export function FormularioInscripcion({
         comentarios,
         autoriza,
         aceptaDevoluciones,
-      });
+      };
+      if (tokenSinPago) {
+        const s = await inscribirSinPago(ficha, tokenSinPago);
+        if (!s.ok) {
+          setError(s.error);
+          setProcesando(false);
+          return;
+        }
+        router.push(`/inscripcion/${s.inscripcionId}`);
+        return;
+      }
+      const r = await iniciarInscripcion(ficha);
       if (!r.ok) {
         setError(r.error);
         setProcesando(false);
@@ -567,9 +581,16 @@ export function FormularioInscripcion({
         <div>
           <div className="text-xs text-gris">{detallePrecio}</div>
           <div className="text-2xl font-bold">{clp(total)}</div>
+          {tokenSinPago && <div className="text-xs text-gris">El pago lo coordinas directo con Sally.</div>}
         </div>
         <button type="submit" disabled={procesando} className="btn btn-primario disabled:opacity-70">
-          {procesando ? "Preparando el pago…" : <>Ir a pagar <IconoFlecha /></>}
+          {tokenSinPago ? (
+            procesando ? "Enviando la ficha…" : <>Enviar ficha <IconoFlecha /></>
+          ) : procesando ? (
+            "Preparando el pago…"
+          ) : (
+            <>Ir a pagar <IconoFlecha /></>
+          )}
         </button>
       </div>
     </form>

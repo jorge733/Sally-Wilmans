@@ -6,9 +6,10 @@ import { liberarReservasVencidas } from "@/lib/inscripciones";
 import { hoyChile } from "@/lib/format";
 import { cuposLibres, diaAbierto, diasSemana, porDia, salidaAbierta, semanaCompletaAbierta } from "@/lib/salida-utils";
 import type { Salida } from "@/lib/types";
+import { tokenExternoValido } from "@/lib/enlace-externo";
 import { FormularioInscripcion } from "./FormularioInscripcion";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string }> };
 
 export const metadata: Metadata = { title: "Inscripción", robots: { index: false } };
 
@@ -28,8 +29,9 @@ function diasAbiertos(salida: Salida): string[] {
   );
 }
 
-export default async function PaginaInscripcion({ params }: Props) {
-  const { id } = await params;
+export default async function PaginaInscripcion({ params, searchParams }: Props) {
+  const [{ id }, { k }] = await Promise.all([params, searchParams]);
+  const sinPago = tokenExternoValido(id, k);
   // Así un cupo de una reserva que venció sin pagar vuelve a aparecer libre.
   await liberarReservasVencidas(id).catch((e) => console.error("No se pudieron liberar reservas vencidas", e));
   const [salida, ajustes] = await Promise.all([obtenerSalida(id), obtenerAjustes()]);
@@ -47,6 +49,7 @@ export default async function PaginaInscripcion({ params }: Props) {
             maxNinos={Math.min(cuposLibres(salida), 5)}
             diasAbiertos={diasAbiertos(salida)}
             textoAutorizacion={ajustes.textoAutorizacion}
+            tokenSinPago={sinPago ? k : undefined}
           />
         ) : (
           <div className="mt-6 rounded-2xl bg-white p-8 text-center">
