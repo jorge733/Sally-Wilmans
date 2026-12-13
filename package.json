@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "emuladores": "firebase emulators:start --project demo-club-montana",
-    "cargar": "node scripts/cargar-datos.mjs"
+    "cargar": "node --env-file=.env.local scripts/cargar-datos.mjs",
+    "migrar-firebase": "node --env-file=.env.local scripts/migrar-desde-firebase.mjs"
   },
   "dependencies": {
-    "firebase-admin": "^14.5.0",
+    "@supabase/supabase-js": "^2.120.0",
     "next": "15.5.29",
+    "postgres": "^4.3.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "resend": "^6.38.0",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
+    "firebase-admin": "^14.6.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

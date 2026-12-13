@@ -3,7 +3,7 @@ import { CUIDADOS, PASOS, PILARES, PREGUNTAS, SITIO } from "./site";
 
 /**
  * Textos de la página de inicio que Sally edita en el panel > Contenido.
- * Se guardan en Firestore (ajustes/contenido); lo que falte se completa con estos valores.
+ * Se guardan en la base de datos (ajustes/contenido); lo que falte se completa con estos valores.
  */
 
 const texto = (max: number) => z.string().trim().max(max, `Hay un texto de más de ${max} letras`);

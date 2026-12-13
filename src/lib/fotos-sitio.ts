@@ -12,7 +12,7 @@ import fotoPortada from "@/assets/portada-puente.jpg";
 
 /**
  * Fotos de la página de inicio que Sally cambia en el panel > Contenido.
- * Se guardan en Firestore (ajustes/fotos), aparte de los textos, porque se guardan al instante.
+ * Se guardan en la base de datos (ajustes/fotos), aparte de los textos, porque se guardan al instante.
  * Una foto es «incluida» (viene con el sitio, `clave`) o subida a Storage (`url` y `path`).
  */
 

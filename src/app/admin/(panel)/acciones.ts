@@ -7,8 +7,8 @@ import { cerrarSesion, requerirAdmin } from "@/lib/auth";
 import { aSalida } from "@/lib/data";
 import { esquemaContenido } from "@/lib/contenido";
 import { MAX_FOTOS_SALIDA } from "@/lib/salida-utils";
-import { db } from "@/lib/firebase-admin";
-import { borrarImagen, copiarImagen, subirImagen } from "@/lib/storage";
+import { actualizar, borrar, existe, fusionar, guardar, leer, transaccion } from "@/lib/db";
+import { borrarImagen, copiarImagen, errorAlmacenamiento, subirImagen } from "@/lib/storage";
 import type { FotoSalida, Semana } from "@/lib/types";
 
 export type EstadoFormulario = { error?: string; ok?: string } | null;
@@ -98,7 +98,7 @@ function slug(texto: string): string {
 
 async function idDisponible(base: string): Promise<string> {
   let id = base;
-  for (let i = 2; (await db.collection("salidas").doc(id).get()).exists; i++) id = `${base}-${i}`;
+  for (let i = 2; await leer("salidas", id); i++) id = `${base}-${i}`;
   return id;
 }
 
@@ -132,10 +132,9 @@ export async function guardarSalida(_: EstadoFormulario, form: FormData): Promis
   };
 
   if (id) {
-    const ref = db.collection("salidas").doc(id);
-    const error = await db.runTransaction(async (tx) => {
-      const actual = await tx.get(ref);
-      if (!actual.exists) return "La salida ya no existe";
+    const error = await transaccion(async (tx) => {
+      const actual = await leer("salidas", id, { q: tx, bloquear: true });
+      if (!actual) return "La salida ya no existe";
       const previa = aSalida(actual);
       if (leidas.semanas.length || previa.semanas.length) {
         // Los cupos tomados de cada semana los lleva el servidor; del formulario solo vienen fechas, precio y cupos.
@@ -161,12 +160,12 @@ export async function guardarSalida(_: EstadoFormulario, form: FormData): Promis
         const quitada = previa.semanas.find((w) => w.cuposTomados > 0 && !semanas.some((n) => n.id === w.id));
         if (quitada) return `La semana que parte el ${quitada.inicio} tiene inscritos, así que no se puede quitar.`;
         if (semanas.length) Object.assign(datos, resumenSemanas(semanas));
-        tx.update(ref, { ...datos, cuposTomados: semanas.reduce((t, w) => t + w.cuposTomados, 0) });
+        await actualizar("salidas", id, { ...datos, cuposTomados: semanas.reduce((t, w) => t + w.cuposTomados, 0) }, tx);
         return null;
       }
       const tomados = previa.cuposTomados;
       if (datos.cupos < tomados) return `Ya hay ${tomados} cupos tomados: no puedes dejar menos que eso.`;
-      tx.update(ref, datos);
+      await actualizar("salidas", id, datos, tx);
       return null;
     });
     if (error) return { error };
@@ -176,18 +175,15 @@ export async function guardarSalida(_: EstadoFormulario, form: FormData): Promis
 
   if (leidas.semanas.length) Object.assign(datos, resumenSemanas(leidas.semanas.map((w) => ({ ...w, cuposTomados: 0 }))));
   const nuevo = await idDisponible(`${slug(datos.titulo)}-${datos.fecha}`);
-  await db
-    .collection("salidas")
-    .doc(nuevo)
-    .set({ ...datos, cuposTomados: 0, fotos: [], fotoUrl: null, fotoPath: null, creadoEn: Date.now() });
+  await guardar("salidas", nuevo, { ...datos, cuposTomados: 0, fotos: [], fotoUrl: null, fotoPath: null, creadoEn: Date.now() });
   refrescarSitio(nuevo);
   redirect(`/admin/salidas/${nuevo}?creada=1`);
 }
 
 export async function duplicarSalida(id: string): Promise<void> {
   await requerirAdmin();
-  const d = await db.collection("salidas").doc(id).get();
-  if (!d.exists) redirect("/admin");
+  const d = await leer("salidas", id);
+  if (!d) redirect("/admin");
   const s = aSalida(d);
   const nuevo = await idDisponible(`${slug(s.titulo)}-copia`);
   const { id: _id, ...resto } = s;
@@ -196,10 +192,7 @@ export async function duplicarSalida(id: string): Promise<void> {
   const fotos = await Promise.all(
     s.fotos.map(async (f) => ({ ...f, ...(await copiarImagen(f.path, `salidas/${nuevo}`)) })),
   );
-  await db
-    .collection("salidas")
-    .doc(nuevo)
-    .set({
+  await guardar("salidas", nuevo, {
       ...resto,
       ...conPortada(fotos),
       titulo: `${s.titulo} (copia)`,
@@ -208,20 +201,19 @@ export async function duplicarSalida(id: string): Promise<void> {
       semanas: s.semanas.map((w) => ({ ...w, cuposTomados: 0, tomadosDia: {} })),
       creadoEn: Date.now(),
       actualizadoEn: Date.now(),
-    });
+  });
   refrescarSitio();
   redirect(`/admin/salidas/${nuevo}`);
 }
 
 export async function eliminarSalida(id: string): Promise<EstadoFormulario> {
   await requerirAdmin();
-  const insc = await db.collection("inscripciones").where("salidaId", "==", id).limit(1).get();
-  if (!insc.empty) {
+  if (await existe("inscripciones", { salidaId: id })) {
     return { error: "Esta salida tiene inscripciones, así que no se puede borrar. Puedes cerrarla o dejarla como borrador." };
   }
-  const d = await db.collection("salidas").doc(id).get();
-  await db.collection("salidas").doc(id).delete();
-  if (d.exists) await Promise.all(aSalida(d).fotos.map((f) => borrarImagen(f.path)));
+  const d = await leer("salidas", id);
+  await borrar("salidas", id);
+  if (d) await Promise.all(aSalida(d).fotos.map((f) => borrarImagen(f.path)));
   refrescarSitio(id);
   redirect("/admin?borrada=1");
 }
@@ -239,13 +231,12 @@ async function cambiarFotos(
   id: string,
   cambio: (fotos: FotoSalida[]) => FotoSalida[] | string,
 ): Promise<EstadoFormulario & { fotos?: FotoSalida[] }> {
-  const ref = db.collection("salidas").doc(id);
-  const r = await db.runTransaction(async (tx) => {
-    const d = await tx.get(ref);
-    if (!d.exists) return "La salida ya no existe";
+  const r = await transaccion(async (tx) => {
+    const d = await leer("salidas", id, { q: tx, bloquear: true });
+    if (!d) return "La salida ya no existe";
     const nuevas = cambio([...aSalida(d).fotos]);
     if (typeof nuevas === "string") return nuevas;
-    tx.update(ref, { ...conPortada(nuevas), actualizadoEn: Date.now() });
+    await actualizar("salidas", id, { ...conPortada(nuevas), actualizadoEn: Date.now() }, tx);
     return nuevas;
   });
   if (typeof r === "string") return { error: r };
@@ -258,8 +249,8 @@ export async function subirFotoSalida(id: string, form: FormData): Promise<Estad
   await requerirAdmin();
   const archivo = form.get("foto");
   if (!(archivo instanceof File) || archivo.size === 0) return { error: "No llegó ninguna foto" };
-  const actual = await db.collection("salidas").doc(id).get();
-  if (!actual.exists) return { error: "La salida ya no existe" };
+  const actual = await leer("salidas", id);
+  if (!actual) return { error: "La salida ya no existe" };
   if (aSalida(actual).fotos.length >= MAX_FOTOS_SALIDA) {
     return { error: `Cada salida puede tener hasta ${MAX_FOTOS_SALIDA} fotos.` };
   }
@@ -272,12 +263,8 @@ export async function subirFotoSalida(id: string, form: FormData): Promise<Estad
     // Errores de validación nuestros (tipo o peso): se muestran tal cual.
     if (mensaje.startsWith("La foto")) return { error: mensaje };
     console.error("Error al subir foto de salida", e);
-    if (/bucket does not exist|notFound/i.test(mensaje)) {
-      return {
-        error:
-          "El almacenamiento de fotos todavía no está activado en Firebase (Storage). Hay que activarlo para poder subir fotos.",
-      };
-    }
+    const almacenamiento = errorAlmacenamiento(mensaje);
+    if (almacenamiento) return { error: almacenamiento };
     return { error: "No se pudo subir la foto. Inténtalo de nuevo en un rato." };
   }
   const r = await cambiarFotos(id, (fotos) =>
@@ -332,7 +319,7 @@ export async function guardarAjustes(_: EstadoFormulario, form: FormData): Promi
   await requerirAdmin();
   const r = esquemaAjustes.safeParse(Object.fromEntries(form));
   if (!r.success) return { error: r.error.issues[0]?.message ?? "Revisa los datos" };
-  await db.collection("ajustes").doc("sitio").set(r.data, { merge: true });
+  await fusionar("ajustes", "sitio", r.data);
   revalidatePath("/", "layout");
   return { ok: "Ajustes guardados" };
 }
@@ -353,7 +340,7 @@ export async function guardarContenido(_: EstadoFormulario, form: FormData): Pro
   c.pasos.lista = c.pasos.lista.filter((x) => x.titulo || x.texto);
   c.cuidados.lista = c.cuidados.lista.filter((x) => x.titulo || x.texto);
   c.preguntas.lista = c.preguntas.lista.filter((x) => x.p && x.r);
-  await db.collection("ajustes").doc("contenido").set({ ...c, actualizadoEn: Date.now() });
+  await guardar("ajustes", "contenido", { ...c, actualizadoEn: Date.now() });
   revalidatePath("/", "layout");
   return { ok: "Contenido guardado. Ya se ve en el sitio." };
 }
@@ -366,6 +353,6 @@ export async function salir(): Promise<void> {
 export async function borrarRespuestaEncuesta(id: string): Promise<void> {
   await requerirAdmin();
   if (!id || id.includes("/")) return;
-  await db.collection("encuestaJovenes").doc(id).delete();
+  await borrar("encuesta_jovenes", id);
   revalidatePath("/admin/encuesta");
 }

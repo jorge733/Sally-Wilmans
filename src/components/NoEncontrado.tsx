@@ -6,7 +6,7 @@ import { varianteDe } from "@/lib/salida-utils";
 
 /** Pantalla de "página no encontrada": un sendero perdido y el camino de vuelta. */
 export async function NoEncontrado() {
-  // Si Firestore falla, la 404 igual tiene que mostrarse.
+  // Si la base de datos falla, la 404 igual tiene que mostrarse.
   const salidas = await salidasPublicas().catch(() => []);
   const proximas = salidas.filter((s) => s.estado === "publicada").slice(0, 3);
 

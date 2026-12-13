@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { obtenerAjustes, obtenerInscripcion, obtenerSalida } from "@/lib/data";
 import { crearPago, ESTADO_FLOW, pagoSimulado } from "@/lib/flow";
-import { db } from "@/lib/firebase-admin";
+import { actualizar, leer } from "@/lib/db";
 import { edades, nombreNino, normalizarRut, rutValido } from "@/lib/format";
 import { GRUPOS_SANGUINEOS } from "@/lib/types";
 import { cancelarReserva, ErrorInscripcion, registrarPago, reservar } from "@/lib/inscripciones";
@@ -101,15 +101,14 @@ export async function inscribirSinPago(
       textoAutorizacion: ajustes.textoAutorizacion,
       externa: true,
     });
-    const ref = db.collection("inscripciones").doc(insc.id);
-    await ref.update({ avisosEnviados: true });
+    await actualizar("inscripciones", insc.id, { avisosEnviados: true });
     try {
-      const fresca = await db.collection("salidas").doc(salida.id).get();
-      await enviarAvisosInscripcion({ ...insc, avisosEnviados: true }, aSalida(fresca));
+      const fresca = await leer("salidas", salida.id);
+      await enviarAvisosInscripcion({ ...insc, avisosEnviados: true }, fresca ? aSalida(fresca) : salida);
     } catch (e) {
       // La ficha ya quedó guardada y Sally la ve en el panel; el correo no debe frenar al apoderado.
       console.error("No se pudieron enviar los avisos de la ficha sin pago", e);
-      await ref.update({ avisosEnviados: false }).catch(() => {});
+      await actualizar("inscripciones", insc.id, { avisosEnviados: false }).catch(() => {});
     }
     return { ok: true, inscripcionId: insc.id };
   } catch (e) {
@@ -161,7 +160,7 @@ export async function iniciarInscripcion(datos: DatosFicha): Promise<ResultadoIn
     if (pagoSimulado()) return { ok: true, inscripcionId, urlPago: null };
 
     const pago = await crearPago(insc);
-    await db.collection("inscripciones").doc(insc.id).update({
+    await actualizar("inscripciones", insc.id, {
       "flow.token": pago.token,
       "flow.flowOrder": pago.flowOrder,
       "flow.url": pago.url,
@@ -186,7 +185,7 @@ export async function reintentarPago(inscripcionId: string): Promise<ResultadoIn
   if (pagoSimulado()) return { ok: true, inscripcionId, urlPago: null };
   try {
     const pago = await crearPago(insc, Date.now().toString(36));
-    await db.collection("inscripciones").doc(insc.id).update({
+    await actualizar("inscripciones", insc.id, {
       "flow.token": pago.token,
       "flow.flowOrder": pago.flowOrder,
       "flow.url": pago.url,

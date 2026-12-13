@@ -46,10 +46,9 @@ next-env.d.ts
 Cotizacion*.pdf
 cotizacion-*.html
 
-# firebase
-.firebase/
-firebase-debug.log
-firestore-debug.log
+# supabase (CLI local)
+supabase/.branches/
+supabase/.temp/
 ui-debug.log
 emulator-data/
 service-account*.json

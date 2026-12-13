@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { db } from "./firebase-admin";
+import { leer, listar, type Doc } from "./db";
 import { hoyChile } from "./format";
 import { ultimoDia } from "./salida-utils";
 export { cuposLibres, salidaAbierta } from "./salida-utils";
@@ -9,12 +9,10 @@ import type { RespuestaEncuesta } from "./encuesta";
 import { AJUSTES_POR_DEFECTO } from "./site";
 import { completarContenido, type ContenidoSitio } from "./contenido";
 import { completarFotos, type FotosSitio } from "./fotos-sitio";
-import type { AjustesSitio, FotoGaleria, Inscripcion, Salida } from "./types";
-
-type Doc = FirebaseFirestore.DocumentSnapshot;
+import type { AjustesSitio, Inscripcion, Salida } from "./types";
 
 export function aSalida(d: Doc): Salida {
-  const x = d.data() ?? {};
+  const x = d.datos;
   return {
     id: d.id,
     titulo: x.titulo ?? "",
@@ -47,66 +45,58 @@ export function aSalida(d: Doc): Salida {
 }
 
 export function aInscripcion(d: Doc): Inscripcion {
-  return { id: d.id, ...(d.data() as Omit<Inscripcion, "id">) };
+  return { ...(d.datos as Omit<Inscripcion, "id">), id: d.id };
 }
 
 export async function salidasPublicas(): Promise<Salida[]> {
-  const snap = await db.collection("salidas").where("estado", "in", ["publicada", "cerrada"]).get();
+  const docs = await listar("salidas", { estado: ["publicada", "cerrada"] });
   const hoy = hoyChile();
-  return snap.docs
+  return docs
     .map(aSalida)
     .filter((s) => ultimoDia(s) >= hoy)
     .sort((a, b) => (a.fecha + a.horaInicio).localeCompare(b.fecha + b.horaInicio));
 }
 
 export async function todasLasSalidas(): Promise<Salida[]> {
-  const snap = await db.collection("salidas").get();
-  return snap.docs.map(aSalida).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return (await listar("salidas")).map(aSalida).sort((a, b) => b.fecha.localeCompare(a.fecha));
 }
 
 export const obtenerSalida = cache(async (id: string): Promise<Salida | null> => {
   if (!id || id.includes("/")) return null;
-  const d = await db.collection("salidas").doc(id).get();
-  return d.exists ? aSalida(d) : null;
+  const d = await leer("salidas", id);
+  return d ? aSalida(d) : null;
 });
 
 export async function obtenerInscripcion(id: string): Promise<Inscripcion | null> {
   if (!id || id.includes("/")) return null;
-  const d = await db.collection("inscripciones").doc(id).get();
-  return d.exists ? aInscripcion(d) : null;
+  const d = await leer("inscripciones", id);
+  return d ? aInscripcion(d) : null;
 }
 
 export async function inscripcionesDeSalida(salidaId: string): Promise<Inscripcion[]> {
-  const snap = await db.collection("inscripciones").where("salidaId", "==", salidaId).get();
-  return snap.docs.map(aInscripcion).sort((a, b) => a.creadoEn - b.creadoEn);
+  return (await listar("inscripciones", { salidaId })).map(aInscripcion).sort((a, b) => a.creadoEn - b.creadoEn);
 }
 
 export const obtenerAjustes = cache(async (): Promise<AjustesSitio> => {
-  const d = await db.collection("ajustes").doc("sitio").get();
-  return { ...AJUSTES_POR_DEFECTO, ...(d.data() ?? {}) } as AjustesSitio;
+  const d = await leer("ajustes", "sitio");
+  return { ...AJUSTES_POR_DEFECTO, ...(d?.datos ?? {}) } as AjustesSitio;
 });
 
 export const obtenerContenido = cache(async (): Promise<ContenidoSitio> => {
-  const d = await db.collection("ajustes").doc("contenido").get();
-  return completarContenido(d.data());
+  const d = await leer("ajustes", "contenido");
+  return completarContenido(d?.datos);
 });
 
 export const obtenerFotosSitio = cache(async (): Promise<FotosSitio> => {
-  const d = await db.collection("ajustes").doc("fotos").get();
-  return completarFotos(d.data() as Partial<FotosSitio> | undefined);
+  const d = await leer("ajustes", "fotos");
+  return completarFotos(d?.datos as Partial<FotosSitio> | undefined);
 });
 
-export async function obtenerGaleria(): Promise<FotoGaleria[]> {
-  const snap = await db.collection("galeria").get();
-  return snap.docs
-    .map((d) => ({ id: d.id, ...(d.data() as Omit<FotoGaleria, "id">) }))
-    .sort((a, b) => a.orden - b.orden || a.creadoEn - b.creadoEn);
-}
-
 export async function respuestasEncuesta(): Promise<RespuestaEncuesta[]> {
-  const snap = await db.collection("encuestaJovenes").orderBy("creadoEn", "desc").get();
-  return snap.docs.map((d) => {
-    const x = d.data();
+  const docs = await listar("encuesta_jovenes");
+  docs.sort((a, b) => (b.datos.creadoEn ?? 0) - (a.datos.creadoEn ?? 0));
+  return docs.map((d) => {
+    const x = d.datos;
     return {
       id: d.id,
       nombre: x.nombre ?? "",
@@ -127,7 +117,7 @@ export async function respuestasEncuesta(): Promise<RespuestaEncuesta[]> {
 /* ───────────── Blog ───────────── */
 
 export function aArticulo(d: Doc): Articulo {
-  const x = d.data() ?? {};
+  const x = d.datos;
   return {
     id: d.id,
     titulo: x.titulo ?? "",
@@ -146,17 +136,15 @@ const masNuevoPrimero = (a: Articulo, b: Articulo) => b.fecha.localeCompare(a.fe
 
 /** Artículos publicados, del más nuevo al más antiguo. */
 export async function articulosPublicados(): Promise<Articulo[]> {
-  const snap = await db.collection("blog").where("estado", "==", "publicado").get();
-  return snap.docs.map(aArticulo).sort(masNuevoPrimero);
+  return (await listar("blog", { estado: "publicado" })).map(aArticulo).sort(masNuevoPrimero);
 }
 
 export async function todosLosArticulos(): Promise<Articulo[]> {
-  const snap = await db.collection("blog").get();
-  return snap.docs.map(aArticulo).sort(masNuevoPrimero);
+  return (await listar("blog")).map(aArticulo).sort(masNuevoPrimero);
 }
 
 export const obtenerArticulo = cache(async (id: string): Promise<Articulo | null> => {
   if (!id || id.includes("/")) return null;
-  const d = await db.collection("blog").doc(id).get();
-  return d.exists ? aArticulo(d) : null;
+  const d = await leer("blog", id);
+  return d ? aArticulo(d) : null;
 });
