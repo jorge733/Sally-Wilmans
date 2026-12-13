@@ -1,6 +1,6 @@
 /**
  * Artículos del blog que Sally escribe en el panel > Blog.
- * Se guardan en Firestore (colección "blog"); el id es la dirección del artículo (/blog/<id>)
+ * Se guardan en la base de datos (tabla "blog"); el id es la dirección del artículo (/blog/<id>)
  * y no cambia aunque se edite el título, para no romper enlaces ya compartidos.
  *
  * El texto se escribe con un formato simple (el mismo que se ve en la ayuda del editor):

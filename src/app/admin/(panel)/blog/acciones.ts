@@ -6,11 +6,12 @@ import { z } from "zod";
 import { requerirAdmin } from "@/lib/auth";
 import { fotosDelCuerpo, MAX_CUERPO, MAX_RESUMEN, MAX_TITULO, type ImagenArticulo } from "@/lib/blog";
 import { aArticulo } from "@/lib/data";
-import { db } from "@/lib/firebase-admin";
-import { borrarImagen, subirImagen } from "@/lib/storage";
+import { actualizar, borrar, guardar, leer } from "@/lib/db";
+import { borrarImagen, errorAlmacenamiento, subirImagen } from "@/lib/storage";
 import type { EstadoFormulario } from "../acciones";
 
 const CARPETA = "blog";
+const TABLA = "blog";
 /** Solo se aceptan (y se borran) fotos de la carpeta del blog. */
 const pathValido = (p: string) => p.startsWith(`public/${CARPETA}/`) && !p.includes("..");
 
@@ -41,7 +42,7 @@ function slug(texto: string): string {
 async function idDisponible(base: string): Promise<string> {
   const limpio = base || "articulo";
   let id = limpio;
-  for (let i = 2; (await db.collection(CARPETA).doc(id).get()).exists; i++) id = `${limpio}-${i}`;
+  for (let i = 2; await leer(TABLA, id); i++) id = `${limpio}-${i}`;
   return id;
 }
 
@@ -65,9 +66,8 @@ export async function guardarArticulo(_: EstadoFormulario, form: FormData): Prom
   const { subidas, ...a } = r.data;
   const id = String(form.get("id") ?? "");
 
-  const ref = id ? db.collection(CARPETA).doc(id) : null;
-  const previo = ref ? await ref.get() : null;
-  if (ref && !previo?.exists) return { error: "El artículo ya no existe" };
+  const previo = id ? await leer(TABLA, id) : null;
+  if (id && !previo) return { error: "El artículo ya no existe" };
   const anterior = previo ? aArticulo(previo) : null;
 
   // Fotos: se guardan las que siguen en el texto; las demás (reemplazadas o quitadas) se borran.
@@ -80,13 +80,13 @@ export async function guardarArticulo(_: EstadoFormulario, form: FormData): Prom
     (f) => f.path !== a.portada?.path && !imagenes.some((g) => g.path === f.path),
   );
 
-  const guardar = { ...a, imagenes, actualizadoEn: Date.now() };
+  const cambios = { ...a, imagenes, actualizadoEn: Date.now() };
   let destino = id;
-  if (ref) {
-    await ref.update(guardar);
+  if (id) {
+    await actualizar(TABLA, id, cambios);
   } else {
     destino = await idDisponible(slug(a.titulo));
-    await db.collection(CARPETA).doc(destino).set({ ...guardar, creadoEn: Date.now() });
+    await guardar(TABLA, destino, { ...cambios, creadoEn: Date.now() });
   }
   await Promise.all(sobran.filter((f) => pathValido(f.path)).map((f) => borrarImagen(f.path)));
   refrescar(destino);
@@ -99,10 +99,10 @@ export async function guardarArticulo(_: EstadoFormulario, form: FormData): Prom
 export async function eliminarArticulo(id: string): Promise<void> {
   await requerirAdmin();
   if (!id || id.includes("/")) return;
-  const d = await db.collection(CARPETA).doc(id).get();
-  if (d.exists) {
+  const d = await leer(TABLA, id);
+  if (d) {
     const a = aArticulo(d);
-    await db.collection(CARPETA).doc(id).delete();
+    await borrar(TABLA, id);
     const fotos = [...a.imagenes.map((f) => f.path), a.portada?.path ?? ""].filter(pathValido);
     await Promise.all(fotos.map((p) => borrarImagen(p)));
   }
@@ -121,9 +121,8 @@ export async function subirFotoArticulo(form: FormData): Promise<{ error?: strin
     const mensaje = e instanceof Error ? e.message : "";
     if (mensaje.startsWith("La foto")) return { error: mensaje };
     console.error("Error al subir foto del blog", e);
-    if (/bucket does not exist|notFound/i.test(mensaje)) {
-      return { error: "El almacenamiento de fotos todavía no está activado en Firebase (Storage)." };
-    }
+    const almacenamiento = errorAlmacenamiento(mensaje);
+    if (almacenamiento) return { error: almacenamiento };
     return { error: "No se pudo subir la foto. Inténtalo de nuevo en un rato." };
   }
 }

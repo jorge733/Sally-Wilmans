@@ -1,6 +1,5 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
-import { db } from "./firebase-admin";
+import { actualizar, crear, leer, listar, nuevoId, transaccion, type Doc } from "./db";
 import { aInscripcion, aSalida } from "./data";
 import { fechaLarga, rangoDias } from "./format";
 import {
@@ -20,8 +19,6 @@ import { enviarAvisosInscripcion } from "./email";
 import { VERSION_DEVOLUCIONES } from "./devoluciones";
 import { ESTADO_FLOW, type EstadoFlow } from "./flow";
 import type { Inscripcion, Nino, SemanaInscrita } from "./types";
-
-type Doc = FirebaseFirestore.DocumentSnapshot;
 
 /** Minutos que se guarda el cupo mientras el apoderado paga. */
 export const MINUTOS_RESERVA = 30;
@@ -54,7 +51,7 @@ function cambiosCupos(
   signo: 1 | -1,
 ): Record<string, unknown> {
   const delta = signo * insc.cantidad;
-  if (!insc.semanas?.length) return { cuposTomados: FieldValue.increment(delta) };
+  if (!insc.semanas?.length) return { cuposTomados: aSalida(salidaSnap).cuposTomados + delta };
   const elegidas = new Map(insc.semanas.map((w) => [w.id, new Set(diasInscritos(w))]));
   const semanas = aSalida(salidaSnap).semanas.map((w) => {
     const dias = elegidas.get(w.id);
@@ -73,20 +70,15 @@ function cambiosCupos(
  */
 export async function liberarReservasVencidas(salidaId: string): Promise<void> {
   const ahora = Date.now();
-  const pendientes = await db
-    .collection("inscripciones")
-    .where("salidaId", "==", salidaId)
-    .where("estado", "==", "pendiente")
-    .get();
-  const vencidas = pendientes.docs.filter((d) => (d.get("expiraEn") ?? 0) < ahora);
+  const pendientes = await listar("inscripciones", { salidaId, estado: "pendiente" });
+  const vencidas = pendientes.filter((d) => (d.datos.expiraEn ?? 0) < ahora);
   for (const doc of vencidas) {
-    await db.runTransaction(async (tx) => {
-      const fresca = await tx.get(doc.ref);
-      if (fresca.get("estado") !== "pendiente" || !fresca.get("cupoReservado")) return;
-      const salidaRef = db.collection("salidas").doc(salidaId);
-      const salidaSnap = await tx.get(salidaRef);
-      tx.update(doc.ref, { estado: "expirada", cupoReservado: false });
-      if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(fresca), -1));
+    await transaccion(async (tx) => {
+      const fresca = await leer("inscripciones", doc.id, { q: tx, bloquear: true });
+      if (fresca?.datos.estado !== "pendiente" || !fresca.datos.cupoReservado) return;
+      const salidaSnap = await leer("salidas", salidaId, { q: tx, bloquear: true });
+      await actualizar("inscripciones", doc.id, { estado: "expirada", cupoReservado: false }, tx);
+      if (salidaSnap) await actualizar("salidas", salidaId, cambiosCupos(salidaSnap, aInscripcion(fresca), -1), tx);
     });
   }
 }
@@ -95,13 +87,12 @@ export async function liberarReservasVencidas(salidaId: string): Promise<void> {
 export async function reservar(datos: DatosInscripcion): Promise<Inscripcion> {
   await liberarReservasVencidas(datos.salidaId);
 
-  const salidaRef = db.collection("salidas").doc(datos.salidaId);
-  const inscRef = db.collection("inscripciones").doc();
+  const inscId = nuevoId();
   const cantidad = datos.ninos.length;
 
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(salidaRef);
-    if (!snap.exists) throw new ErrorInscripcion("La salida no existe.");
+  return transaccion(async (tx) => {
+    const snap = await leer("salidas", datos.salidaId, { q: tx, bloquear: true });
+    if (!snap) throw new ErrorInscripcion("La salida no existe.");
     const salida = aSalida(snap);
     if (!salidaAbierta(salida)) throw new ErrorInscripcion("Esta salida ya no recibe inscripciones.");
 
@@ -177,9 +168,9 @@ export async function reservar(datos: DatosInscripcion): Promise<Inscripcion> {
       expiraEn: datos.externa ? 0 : ahora + MINUTOS_RESERVA * 60_000,
       pagadoEn: null,
     };
-    tx.set(inscRef, insc);
-    tx.update(salidaRef, cambiosCupos(snap, { cantidad, semanas }, 1));
-    return { id: inscRef.id, ...insc };
+    await crear("inscripciones", insc, { id: inscId, q: tx });
+    await actualizar("salidas", salida.id, cambiosCupos(snap, { cantidad, semanas }, 1), tx);
+    return { id: inscId, ...insc };
   });
 }
 
@@ -194,40 +185,35 @@ function hayMenosCupos(salida: ReturnType<typeof aSalida>, insc: Inscripcion): b
 
 /** Deshace una reserva que no alcanzó a llegar a Flow (por ejemplo, si Flow no respondió). */
 export async function cancelarReserva(inscripcionId: string): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.get("estado") !== "pendiente" || !snap.get("cupoReservado")) return;
-    const salidaRef = db.collection("salidas").doc(snap.get("salidaId"));
-    const salidaSnap = await tx.get(salidaRef);
-    tx.update(ref, { estado: "expirada", cupoReservado: false });
-    if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
+  await transaccion(async (tx) => {
+    const snap = await leer("inscripciones", inscripcionId, { q: tx, bloquear: true });
+    if (!snap || snap.datos.estado !== "pendiente" || !snap.datos.cupoReservado) return;
+    const salidaSnap = await leer("salidas", snap.datos.salidaId, { q: tx, bloquear: true });
+    await actualizar("inscripciones", inscripcionId, { estado: "expirada", cupoReservado: false }, tx);
+    if (salidaSnap) await actualizar("salidas", salidaSnap.id, cambiosCupos(salidaSnap, aInscripcion(snap), -1), tx);
   });
 }
 
 /** Sally confirma que recibió el pago de una ficha sin pago en el sitio. */
 export async function confirmarPagoExterno(inscripcionId: string): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.get("estado") !== "por_confirmar") return;
-    tx.update(ref, { estado: "pagada", pagadoEn: Date.now() });
+  await transaccion(async (tx) => {
+    const snap = await leer("inscripciones", inscripcionId, { q: tx, bloquear: true });
+    if (!snap || snap.datos.estado !== "por_confirmar") return;
+    await actualizar("inscripciones", inscripcionId, { estado: "pagada", pagadoEn: Date.now() }, tx);
   });
 }
 
 /** Sally anula una inscripción sin pago en el sitio (o ya confirmada): el cupo vuelve a quedar libre. */
 export async function anularInscripcionExterna(inscripcionId: string): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.get("origen") !== "externo") return;
-    const estado = snap.get("estado");
+  await transaccion(async (tx) => {
+    const snap = await leer("inscripciones", inscripcionId, { q: tx, bloquear: true });
+    if (!snap || snap.datos.origen !== "externo") return;
+    const estado = snap.datos.estado;
     if (estado !== "por_confirmar" && estado !== "pagada") return;
-    const salidaRef = db.collection("salidas").doc(snap.get("salidaId"));
-    const salidaSnap = await tx.get(salidaRef);
-    tx.update(ref, { estado: "anulada", cupoReservado: false });
-    if (snap.get("cupoReservado") && salidaSnap.exists) {
-      tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
+    const salidaSnap = await leer("salidas", snap.datos.salidaId, { q: tx, bloquear: true });
+    await actualizar("inscripciones", inscripcionId, { estado: "anulada", cupoReservado: false }, tx);
+    if (snap.datos.cupoReservado && salidaSnap) {
+      await actualizar("salidas", salidaSnap.id, cambiosCupos(salidaSnap, aInscripcion(snap), -1), tx);
     }
   });
 }
@@ -240,15 +226,13 @@ export async function registrarPago(
   inscripcionId: string,
   pago: { flowOrder: number; status: EstadoFlow; monto: number },
 ): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
   let enviarAvisos = false;
 
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return;
+  await transaccion(async (tx) => {
+    const snap = await leer("inscripciones", inscripcionId, { q: tx, bloquear: true });
+    if (!snap) return;
     const insc = aInscripcion(snap);
-    const salidaRef = db.collection("salidas").doc(insc.salidaId);
-    const salidaSnap = await tx.get(salidaRef);
+    const salidaSnap = await leer("salidas", insc.salidaId, { q: tx, bloquear: true });
 
     // Un aviso tardío de un intento anterior rechazado no debe pisar los datos del pago que sí se aprobó.
     const avisoViejo =
@@ -265,8 +249,8 @@ export async function registrarPago(
         if (!insc.cupoReservado) {
           // Pagó después de que venció la reserva: se vuelve a tomar el cupo.
           cambios.cupoReservado = true;
-          cambios.sobrecupo = !salidaSnap.exists || hayMenosCupos(aSalida(salidaSnap), insc);
-          if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, insc, 1));
+          cambios.sobrecupo = !salidaSnap || hayMenosCupos(aSalida(salidaSnap), insc);
+          if (salidaSnap) await actualizar("salidas", salidaSnap.id, cambiosCupos(salidaSnap, insc, 1), tx);
         }
       }
       if (!insc.avisosEnviados) {
@@ -279,23 +263,24 @@ export async function registrarPago(
         cambios.estado = "anulada";
         if (insc.cupoReservado) {
           cambios.cupoReservado = false;
-          if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, insc, -1));
+          if (salidaSnap) await actualizar("salidas", salidaSnap.id, cambiosCupos(salidaSnap, insc, -1), tx);
         }
       } else if (insc.estado === "pendiente") {
         cambios.estado = "pendiente";
       }
     }
-    if (Object.keys(cambios).length) tx.update(ref, cambios);
+    if (Object.keys(cambios).length) await actualizar("inscripciones", inscripcionId, cambios, tx);
   });
 
   if (enviarAvisos) {
-    const final = await ref.get();
-    const salida = await db.collection("salidas").doc(final.get("salidaId")).get();
     try {
+      const final = await leer("inscripciones", inscripcionId);
+      if (!final) throw new Error("No se encontró la inscripción");
+      const salida = (await leer("salidas", final.datos.salidaId)) ?? { id: final.datos.salidaId, datos: {} };
       await enviarAvisosInscripcion(aInscripcion(final), aSalida(salida));
     } catch (e) {
       console.error("No se pudieron enviar los avisos", e);
-      await ref.update({ avisosEnviados: false });
+      await actualizar("inscripciones", inscripcionId, { avisosEnviados: false });
     }
   }
 }

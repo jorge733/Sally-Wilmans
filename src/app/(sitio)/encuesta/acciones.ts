@@ -10,7 +10,7 @@ import {
   VINO_ANTES,
   type RespuestaEncuesta,
 } from "@/lib/encuesta";
-import { db } from "@/lib/firebase-admin";
+import { crear } from "@/lib/db";
 import { hoyChile } from "@/lib/format";
 
 const textoLibre = (max: number) => z.string().trim().max(max).default("");
@@ -77,9 +77,9 @@ export async function enviarEncuesta(datos: DatosEncuesta): Promise<ResultadoEnc
   };
 
   try {
-    const ref = await db.collection("encuestaJovenes").add(respuesta);
+    const id = await crear("encuesta_jovenes", respuesta);
     // Si el correo falla, la respuesta igual queda guardada y se ve en el panel.
-    await enviarAvisoEncuesta({ id: ref.id, ...respuesta }).catch((e) =>
+    await enviarAvisoEncuesta({ id, ...respuesta }).catch((e) =>
       console.error("No se pudo enviar el aviso de la encuesta", e),
     );
   } catch (e) {

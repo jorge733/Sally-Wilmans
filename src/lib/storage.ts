@@ -1,56 +1,68 @@
 import "server-only";
 import crypto from "node:crypto";
-import { bucket } from "./firebase-admin";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const TIPOS = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_BYTES = 4 * 1024 * 1024;
 
-/** Sube una imagen a Firebase Storage y devuelve su URL pública. */
+/** Bucket público de Supabase Storage donde van las fotos (lo crea la migración inicial). */
+const BUCKET = process.env.SUPABASE_BUCKET || "fotos";
+
+let cliente: SupabaseClient | null = null;
+
+function fotos() {
+  if (!cliente) {
+    const url = process.env.SUPABASE_URL;
+    const clave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !clave) throw new Error("Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY");
+    cliente = createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
+  }
+  return cliente.storage.from(BUCKET);
+}
+
+function nuevaRuta(carpeta: string, ext: string): string {
+  return `public/${carpeta}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+}
+
+/** Mensaje para el panel cuando falla la subida por un problema del almacenamiento (no de la foto). */
+export function errorAlmacenamiento(mensaje: string): string | null {
+  if (/bucket not found|bucket does not exist/i.test(mensaje)) {
+    return `Falta crear el bucket «${BUCKET}» en Supabase (Storage). Hay que crearlo, público, para poder subir fotos.`;
+  }
+  return null;
+}
+
+/** Sube una imagen a Supabase Storage y devuelve su URL pública. */
 export async function subirImagen(archivo: File, carpeta: string): Promise<{ url: string; path: string }> {
   if (!TIPOS.includes(archivo.type)) throw new Error("La foto debe ser JPG, PNG o WebP.");
   if (archivo.size > MAX_BYTES) throw new Error("La foto pesa más de 4 MB.");
 
   const ext = archivo.type === "image/png" ? "png" : archivo.type === "image/webp" ? "webp" : "jpg";
-  const path = `public/${carpeta}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
-  const token = crypto.randomUUID();
-  const b = bucket();
-  await b.file(path).save(Buffer.from(await archivo.arrayBuffer()), {
+  const path = nuevaRuta(carpeta, ext);
+  const { error } = await fotos().upload(path, Buffer.from(await archivo.arrayBuffer()), {
     contentType: archivo.type,
-    metadata: {
-      cacheControl: "public, max-age=31536000, immutable",
-      metadata: { firebaseStorageDownloadTokens: token },
-    },
+    cacheControl: "31536000",
+    upsert: false,
   });
-
-  return { url: urlPublica(b.name, path, token), path };
-}
-
-function urlPublica(bucketName: string, path: string, token: string): string {
-  const emu = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
-  const host = emu ? `http://${emu}` : "https://firebasestorage.googleapis.com";
-  return `${host}/v0/b/${bucketName}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+  if (error) throw new Error(error.message);
+  return { url: fotos().getPublicUrl(path).data.publicUrl, path };
 }
 
 /** Copia una imagen ya subida a otra carpeta, con su propia URL. */
 export async function copiarImagen(origen: string, carpeta: string): Promise<{ url: string; path: string }> {
   const ext = origen.split(".").pop() ?? "jpg";
-  const path = `public/${carpeta}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
-  const token = crypto.randomUUID();
-  const b = bucket();
-  const [meta] = await b.file(origen).getMetadata();
-  await b.file(origen).copy(b.file(path), {
-    // Estas opciones son el objeto destino: se repiten tipo y caché porque si no se pierden.
-    contentType: meta.contentType,
-    cacheControl: meta.cacheControl,
-    metadata: { firebaseStorageDownloadTokens: token },
-  });
-  return { url: urlPublica(b.name, path, token), path };
+  const path = nuevaRuta(carpeta, ext);
+  const { error } = await fotos().copy(origen, path);
+  if (error) throw new Error(error.message);
+  return { url: fotos().getPublicUrl(path).data.publicUrl, path };
 }
 
 export async function borrarImagen(path: string | null | undefined): Promise<void> {
   if (!path) return;
-  await bucket()
-    .file(path)
-    .delete({ ignoreNotFound: true })
-    .catch((e) => console.error("No se pudo borrar la foto", e));
+  try {
+    const { error } = await fotos().remove([path]);
+    if (error) throw error;
+  } catch (e) {
+    console.error("No se pudo borrar la foto", e);
+  }
 }

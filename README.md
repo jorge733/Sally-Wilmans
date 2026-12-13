@@ -2,11 +2,11 @@
 
 Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y pagan en línea con Flow. Sally administra todo desde su propio panel.
 
-**Stack:** Next.js (Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
+**Stack:** Next.js (Vercel) · Supabase (Postgres y Storage) · Flow (flow.cl) · correos con Resend.
 
 ## Estado
 
-El sitio público y el panel funcionan con datos reales en Firestore. Lo que queda está en **Pendiente**.
+El sitio público y el panel funcionan con datos reales en Supabase. Lo que queda está en **Pendiente**.
 
 **Sitio público**
 
@@ -39,7 +39,7 @@ El sitio público y el panel funcionan con datos reales en Firestore. Lo que que
 - **Salidas**: crear, editar, duplicar y borrar salidas; armar las semanas del Club de Verano; subir fotos de cada salida.
 - **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV). Incluye **Contactos para WhatsApp (.vcf)** y **Copiar teléfonos**: ver *Difusión de WhatsApp*.
 - **Inscripción sin pago en el sitio**: el enlace secreto está arriba en la página de editar cada salida publicada y en el botón «Copiar enlace sin pago» de Inscritos. Ver *Pago por fuera*.
-- **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran de Storage al guardar.
+- **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran del almacenamiento al guardar.
 - **Encuesta**: resumen de respuestas y borrar las que no sirvan.
 - **Contenido**: textos de la página de inicio y fotos (portada, quiénes somos y galería, con formato normal, ancha, alta o grande). Lo que no se edite usa los textos de `src/lib/site.ts`.
 - **Ajustes**: contacto y texto de autorización.
@@ -69,24 +69,45 @@ Para quienes no compran en el sitio, cada salida tiene un enlace secreto (`/sali
 - En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
 - El enlace sale de firmar el id de la salida con `SESSION_SECRET` (`src/lib/enlace-externo.ts`): no se guarda y no se puede adivinar. Cambiar `SESSION_SECRET` cambia todos los enlaces.
 
-## Firebase
+## Supabase
 
-- Proyecto: `clubdelamontana-chile` (consola: https://console.firebase.google.com/project/clubdelamontana-chile)
-- Firestore en `southamerica-west1` (Santiago). Las reglas bloquean el acceso desde el navegador; todo pasa por el servidor con `firebase-admin`.
-- Las credenciales del servidor están como variables de entorno en Vercel (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, etc.).
-- Storage guarda las fotos que se suben desde el panel (carpeta `public/`, solo lectura para el público; `storage.rules`). Las fotos se achican en el navegador (lado mayor 1920 px) antes de subirse.
+- Base de datos Postgres. Cada colección es una tabla `(id text, datos jsonb)` con los mismos documentos que había en Firestore (`salidas`, `inscripciones`, `ajustes`, `blog`, `encuesta_jovenes`). El esquema está en `supabase/migrations/`.
+- Todo pasa por el servidor: Next.js se conecta directo a Postgres con `DATABASE_URL` (`src/lib/db.ts`). Las tablas tienen RLS activado y sin políticas, así que la API pública de Supabase no puede leerlas ni escribirlas.
+- Las reservas de cupos y los pagos corren en transacciones que bloquean la fila de la salida (`SELECT … FOR UPDATE`): dos familias no pueden tomar el mismo cupo.
+- Storage guarda las fotos que se suben desde el panel en el bucket público `fotos` (carpeta `public/`). Solo el servidor sube y borra, con `SUPABASE_SERVICE_ROLE_KEY`. Las fotos se achican en el navegador (lado mayor 1920 px) antes de subirse.
+- Las credenciales del servidor están como variables de entorno en Vercel (`DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-Publicar reglas:
-
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage
-```
-
-Emuladores locales (sin tocar datos reales):
+Crear las tablas y el bucket en un proyecto nuevo: pega `supabase/migrations/20261213000000_inicial.sql` en **SQL Editor** de Supabase y ejecútalo, o con la CLI:
 
 ```bash
-firebase emulators:start --project demo-club-montana
+npx supabase link --project-ref <ref-del-proyecto>
 ```
+
+```bash
+npx supabase db push
+```
+
+### Migración desde Firebase
+
+Hasta diciembre de 2026 el sitio usó Firebase (Firestore y Storage). Para copiar los datos:
+
+1. Crea el proyecto en Supabase (región São Paulo, `sa-east-1`, la más cercana) y aplica la migración de arriba.
+2. En `.env.local` pon las variables de Supabase y, temporalmente, las de Firebase (`FIREBASE_*`, ver `.env.example`).
+3. Revisa qué se copiaría, sin escribir nada:
+
+   ```bash
+   npm run migrar-firebase -- --en-seco
+   ```
+
+4. Copia todo (datos y fotos; las URLs de las fotos se cambian por las de Supabase, también dentro de los artículos):
+
+   ```bash
+   npm run migrar-firebase
+   ```
+
+5. Cambia las variables en Vercel (agrega `DATABASE_URL`, `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`; borra las `FIREBASE_*`) y publica.
+6. Para no perder inscripciones hechas durante el cambio, vuelve a correr `npm run migrar-firebase` justo después de publicar (reemplaza por id, se puede repetir).
+7. Cuando todo funcione, se puede cerrar el proyecto de Firebase.
 
 ## Pagos (Flow)
 
@@ -124,12 +145,12 @@ npm install
 npm run dev
 ```
 
-Abre http://localhost:3000. Las variables de entorno están descritas en `.env.example`.
+Abre http://localhost:3000. Las variables de entorno están descritas en `.env.example`. Para no tocar datos reales, usa un proyecto de Supabase aparte para desarrollo (o `npx supabase start` con Docker, y en `DATABASE_URL` la conexión local que muestra).
 
 Para cargar salidas desde un JSON (por ejemplo `scripts/datos-ejemplo.json`):
 
 ```bash
-npm run cargar -- --emulador scripts/datos-ejemplo.json
+npm run cargar -- scripts/datos-ejemplo.json
 ```
 
 En `logo/` están los logos del club y en `redes/` el material para anunciar el sitio en Instagram.
