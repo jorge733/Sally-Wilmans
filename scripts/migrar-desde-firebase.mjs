@@ -119,6 +119,34 @@ for (const d of docs) buscarFotos(d.datos, porCopiar);
 const rutas = [...new Set(porCopiar.values())];
 console.log(`· ${rutas.length} fotos en Storage`);
 
+/**
+ * Baja una foto de Firebase: primero con la cuenta de servicio y, si Google lo bloquea
+ * (por ejemplo, con la facturación suspendida), desde su enlace público con token.
+ */
+async function descargarFoto(path) {
+  let errorAdmin;
+  try {
+    const archivo = bucketFirebase.file(path);
+    const [[meta], [contenido]] = await Promise.all([archivo.getMetadata(), archivo.download()]);
+    return { contenido, tipo: meta.contentType ?? "image/jpeg" };
+  } catch (e) {
+    errorAdmin = e;
+  }
+  for (const [url, p] of porCopiar) {
+    if (p !== path) continue;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const tipo = r.headers.get("content-type") ?? "image/jpeg";
+      if (!tipo.startsWith("image/")) continue;
+      return { contenido: Buffer.from(await r.arrayBuffer()), tipo };
+    } catch {
+      // se prueba el siguiente enlace
+    }
+  }
+  throw new Error(`${errorAdmin?.message ?? "error"} (y el enlace público tampoco respondió)`);
+}
+
 const nuevaUrl = new Map(); // path → url de Supabase
 let fallidas = 0;
 for (const [i, path] of rutas.entries()) {
@@ -128,10 +156,9 @@ for (const [i, path] of rutas.entries()) {
     continue;
   }
   try {
-    const archivo = bucketFirebase.file(path);
-    const [[meta], [contenido]] = await Promise.all([archivo.getMetadata(), archivo.download()]);
+    const { contenido, tipo } = await descargarFoto(path);
     const { error } = await fotos.upload(path, contenido, {
-      contentType: meta.contentType ?? "image/jpeg",
+      contentType: tipo,
       cacheControl: "31536000",
       upsert: true,
     });
