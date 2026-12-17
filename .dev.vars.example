@@ -1,0 +1,9 @@
+# Variables para `npm run preview` (runtime local de Cloudflare). Copia a .dev.vars.
+# Mismas variables que .env.example. Ejemplo con los emuladores de Firebase:
+FIREBASE_PROJECT_ID=demo-club-montana
+FIREBASE_STORAGE_BUCKET=demo-club-montana.appspot.com
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199
+ADMIN_PASSWORD=prueba
+SESSION_SECRET=una-clave-de-prueba-de-mas-de-32-caracteres
+NEXTJS_ENV=production

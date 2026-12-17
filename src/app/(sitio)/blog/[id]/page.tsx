@@ -10,11 +10,8 @@ import { OG_BASE, SITIO } from "@/lib/site";
 
 type Props = { params: Promise<{ id: string }> };
 
-/** Se genera al primer visitante y se regenera cada minuto (o al guardar en el panel). */
-export const revalidate = 60;
-export async function generateStaticParams() {
-  return [];
-}
+/** Se genera en cada visita (en Cloudflare no se usa caché de páginas). */
+export const dynamic = "force-dynamic";
 
 async function publicado(id: string) {
   const a = await obtenerArticulo(id);

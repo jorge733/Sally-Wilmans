@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "club-de-la-montana",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true },
+  // Las variables y secretos se cargan en el panel de Cloudflare (Settings > Variables and Secrets);
+  // keep_vars evita que cada deploy los borre.
+  "keep_vars": true
+}

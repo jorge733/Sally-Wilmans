@@ -2,7 +2,7 @@
 
 Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y pagan en línea con Flow. Sally administra todo desde su propio panel.
 
-**Stack:** Next.js (Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
+**Stack:** Next.js (Cloudflare Workers, con OpenNext; antes Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
 
 ## Estado
 
@@ -116,6 +116,22 @@ Dónde aparece:
 - Correo de confirmación: resumen y enlace.
 
 El texto está en `src/lib/devoluciones.ts`. Si la política cambia, edita ese archivo y sube `VERSION_DEVOLUCIONES`, para distinguir qué versión aceptó cada familia.
+
+## Cloudflare
+
+El sitio se publica en Cloudflare (Workers & Pages) con [OpenNext](https://opennext.js.org/cloudflare). Configuración en `wrangler.jsonc` y `open-next.config.ts`.
+
+> **Estado:** la migración está en curso. `firebase-admin` (Firestore) no funciona dentro de Workers (usa generación de código con `new Function`, que Cloudflare bloquea), así que las páginas que leen Firestore al momento fallan. Se resuelve al cambiar Firebase por Supabase.
+
+Publicación: el repositorio está conectado en Cloudflare (Workers & Pages > club-de-la-montana) y publica solo con cada cambio en `main`.
+
+- Comando de build: `npx opennextjs-cloudflare build` · deploy: `npx opennextjs-cloudflare deploy` · preview: `npx opennextjs-cloudflare upload`.
+- No hay caché de páginas: todas se generan en cada visita, así que no hay que crear KV ni D1 y el build no necesita claves.
+- Variables y secretos (los de `.env.example`, más `SITE_URL` con la dirección pública del sitio): Cloudflare > club-de-la-montana > Settings > Variables and Secrets. `keep_vars` en `wrangler.jsonc` evita que un deploy los borre.
+
+Desde la terminal: `npx wrangler login` y `npm run deploy`. Para probar el build de Cloudflare en local: copiar `.dev.vars.example` a `.dev.vars` y `npm run preview` (http://localhost:8787).
+
+Las imágenes para compartir se pasan a JPEG con Cloudflare Images (binding `IMAGES`); en `next dev` salen en PNG.
 
 ## Desarrollo
 

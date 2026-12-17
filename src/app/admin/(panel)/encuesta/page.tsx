@@ -11,6 +11,7 @@ import {
   VINO_ANTES,
 } from "@/lib/encuesta";
 import { fechaHora, hoyChile } from "@/lib/format";
+import { urlSitio } from "@/lib/site";
 import { BotonBorrar } from "./BotonBorrar";
 
 export const metadata = { title: "Encuesta jóvenes" };
@@ -57,7 +58,7 @@ function Conteo({
 export default async function PanelEncuesta() {
   const respuestas = await respuestasEncuesta();
   const total = respuestas.length;
-  const enlace = `${(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "")}/encuesta`;
+  const enlace = `${urlSitio()}/encuesta`;
   const estado = estadoEncuesta(hoyChile());
   const nombres = respuestas.map((r) => r.nombreGrupo).filter(Boolean);
   const noGusta = respuestas.map((r) => r.noMeGustaria).filter(Boolean);

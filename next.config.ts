@@ -8,3 +8,6 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+// En `next dev`, deja disponibles los bindings de Cloudflare (getCloudflareContext).
+import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());

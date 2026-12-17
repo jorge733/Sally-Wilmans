@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 /** Se regenera cada minuto; al guardar un artículo en el panel se actualiza al instante. */
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function PaginaBlog() {
   const articulos = await articulosPublicados();

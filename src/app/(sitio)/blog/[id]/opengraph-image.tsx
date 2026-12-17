@@ -4,7 +4,7 @@ import { obtenerArticulo } from "@/lib/data";
 import { COLORES, comoJpeg, FondoCerros, FondoFoto, Logo, OG_TAMANO, OG_TIPO, fuentesOg } from "@/lib/og";
 import { SITIO } from "@/lib/site";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 /** El texto alternativo lleva el título del artículo (o la descripción de su portada). */
 export async function generateImageMetadata({ params }: { params: { id: string } | Promise<{ id: string }> }) {

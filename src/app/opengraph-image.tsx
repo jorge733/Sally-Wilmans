@@ -14,6 +14,8 @@ import { PILARES, SITIO } from "@/lib/site";
 export const alt = `${SITIO.nombre}: ${SITIO.bajada}`;
 export const size = OG_TAMANO;
 export const contentType = OG_TIPO;
+// Se genera al pedirla (no al compilar) para pasarla a JPEG con Cloudflare Images.
+export const dynamic = "force-dynamic";
 
 const TITULO = "Niños en la montaña";
 const BAJADA = `Salidas al cerro de ${SITIO.edades} en ${SITIO.ciudad.split(",")[0]}`;
