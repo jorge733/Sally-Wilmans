@@ -5,6 +5,8 @@ import { SITIO } from "@/lib/site";
 export const alt = `Blog de ${SITIO.nombre}`;
 export const size = OG_TAMANO;
 export const contentType = OG_TIPO;
+// Se genera al pedirla (no al compilar) para pasarla a JPEG con Cloudflare Images.
+export const dynamic = "force-dynamic";
 
 const TITULO = "Desde el cerro";
 const BAJADA = "Consejos, relatos de salidas y novedades del club";

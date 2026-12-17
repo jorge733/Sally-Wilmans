@@ -2,29 +2,49 @@
  * Piezas comunes de las imágenes para compartir (Open Graph): cuando alguien
  * pega el link en WhatsApp, Instagram o Facebook, se ve esta tarjeta.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { ImageResponse } from "next/og";
-import sharp from "sharp";
+import type { StaticImageData } from "next/image";
+import fotoSendero from "@/assets/galeria-sendero.jpg";
+import fotoPortada from "@/assets/portada-puente.jpg";
 import { SITIO } from "@/lib/site";
 
 export const OG_TAMANO = { width: 1200, height: 630 };
 export const OG_TIPO = "image/jpeg";
 
+/** Lo mínimo que se usa del binding de Cloudflare Images (wrangler.jsonc > images). */
+interface BindingImagenes {
+  input(datos: ReadableStream<Uint8Array>): {
+    output(o: { format: string; quality?: number }): Promise<{ response(): Response }>;
+  };
+}
+
+async function bindings(): Promise<{ IMAGES?: BindingImagenes; ASSETS?: { fetch(url: string): Promise<Response> } }> {
+  try {
+    return (await getCloudflareContext({ async: true })).env as never;
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Pasa la imagen a JPEG: con foto de fondo, el PNG pesa más de 1 MB y WhatsApp
  * a veces no muestra la vista previa. En JPEG queda en unos 100 a 200 KB.
+ * Usa Cloudflare Images; si no está disponible (por ejemplo en `next dev`), deja el PNG.
  */
 export async function comoJpeg(imagen: ImageResponse): Promise<Response> {
-  const png = Buffer.from(await imagen.arrayBuffer());
-  const jpg = await sharp(png).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
-  return new Response(new Uint8Array(jpg), {
-    headers: {
-      "content-type": OG_TIPO,
-      "cache-control":
-        imagen.headers.get("cache-control") ?? "public, max-age=3600",
-    },
-  });
+  const cacheControl = imagen.headers.get("cache-control") ?? "public, max-age=3600";
+  const { IMAGES } = await bindings();
+  if (IMAGES && imagen.body) {
+    try {
+      const jpg = (await IMAGES.input(imagen.body).output({ format: OG_TIPO, quality: 82 })).response();
+      return new Response(jpg.body, { headers: { "content-type": OG_TIPO, "cache-control": cacheControl } });
+    } catch (e) {
+      console.error("No se pudo pasar la imagen a JPEG", e);
+      return new Response(null, { status: 500 });
+    }
+  }
+  return new Response(imagen.body, { headers: { "content-type": "image/png", "cache-control": cacheControl } });
 }
 
 export const COLORES = {
@@ -78,10 +98,27 @@ export async function fuentesOg(texto: string): Promise<Fuente[]> {
   return fuentes.filter((f): f is Fuente => f !== null);
 }
 
-/** Foto local de src/assets como data URL, para meterla en la imagen. */
-export async function fotoLocal(nombre: string): Promise<string> {
-  const datos = await readFile(join(process.cwd(), "src/assets", nombre));
-  return `data:image/jpeg;base64,${datos.toString("base64")}`;
+const FOTOS_LOCALES = {
+  "galeria-sendero.jpg": fotoSendero,
+  "portada-puente.jpg": fotoPortada,
+} satisfies Record<string, StaticImageData>;
+
+/** Foto de src/assets como data URL, para meterla en la imagen. */
+export async function fotoLocal(nombre: keyof typeof FOTOS_LOCALES): Promise<string> {
+  const ruta = FOTOS_LOCALES[nombre].src; // /_next/static/media/...
+  const { ASSETS } = await bindings();
+  const res = ASSETS ? await ASSETS.fetch(new URL(ruta, "https://assets.local").toString()) : null;
+  let datos: ArrayBuffer;
+  if (res?.ok) {
+    datos = await res.arrayBuffer();
+  } else {
+    // `next dev`: la foto se lee del disco.
+    const { readFile } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const b = await readFile(join(process.cwd(), "src/assets", nombre));
+    datos = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  }
+  return `data:image/jpeg;base64,${Buffer.from(datos).toString("base64")}`;
 }
 
 /** El cerrito del ícono del sitio, en chico. */

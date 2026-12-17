@@ -2,6 +2,7 @@ import "server-only";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { OAuth2Client } from "google-auth-library";
 
 function crearApp(): App {
   const existente = getApps()[0];
@@ -29,4 +30,14 @@ function crearApp(): App {
 export const app = crearApp();
 
 export const db = getFirestore(app);
+// En Cloudflare Workers no hay gRPC: Firestore va por su API REST.
+// (Las escuchas en tiempo real no funcionan así, pero el sitio no las usa.)
+db.settings({ preferRest: true, ...(process.env.FIRESTORE_EMULATOR_HOST ? { authClient: authEmulador() } : {}) });
+
+/** Con REST, el emulador igual pide credenciales: se le pasa un token cualquiera ("owner" = admin en el emulador). */
+function authEmulador() {
+  const c = new OAuth2Client();
+  c.setCredentials({ access_token: "owner", expiry_date: Date.now() + 365 * 24 * 3600 * 1000 });
+  return c;
+}
 export const bucket = () => getStorage(app).bucket();

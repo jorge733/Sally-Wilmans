@@ -16,6 +16,8 @@ export async function subirImagen(archivo: File, carpeta: string): Promise<{ url
   const b = bucket();
   await b.file(path).save(Buffer.from(await archivo.arrayBuffer()), {
     contentType: archivo.type,
+    // Subida simple en una sola petición (las fotos pesan menos de 4 MB); la reanudable no anda en Workers.
+    resumable: false,
     metadata: {
       cacheControl: "public, max-age=31536000, immutable",
       metadata: { firebaseStorageDownloadTokens: token },

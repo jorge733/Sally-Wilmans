@@ -2,7 +2,7 @@
 
 Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y pagan en línea con Flow. Sally administra todo desde su propio panel.
 
-**Stack:** Next.js (Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
+**Stack:** Next.js (Cloudflare Workers, con OpenNext; antes Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
 
 ## Estado
 
@@ -116,6 +116,27 @@ Dónde aparece:
 - Correo de confirmación: resumen y enlace.
 
 El texto está en `src/lib/devoluciones.ts`. Si la política cambia, edita ese archivo y sube `VERSION_DEVOLUCIONES`, para distinguir qué versión aceptó cada familia.
+
+## Cloudflare
+
+El sitio se publica en Cloudflare (Workers & Pages) con [OpenNext](https://opennext.js.org/cloudflare). Configuración en `wrangler.jsonc` y `open-next.config.ts`.
+
+> **Estado:** la migración está en curso. `firebase-admin` (Firestore) no funciona dentro de Workers (usa generación de código con `new Function`, que Cloudflare bloquea), así que las páginas que leen Firestore al momento fallan. Se resuelve al cambiar Firebase por Supabase.
+
+Primera vez:
+
+1. `npx wrangler login`
+2. Crear la caché de páginas y pegar los id en `wrangler.jsonc`:
+   - `npx wrangler kv namespace create club-montana-cache` → `NEXT_INC_CACHE_KV`
+   - `npx wrangler d1 create club-montana-tags` → `NEXT_TAG_CACHE_D1`
+3. Variables secretas (las mismas de `.env.example`): `npx wrangler secret put NOMBRE`, o en el panel de Cloudflare > Workers & Pages > club-de-la-montana > Settings > Variables and Secrets.
+4. `NEXT_PUBLIC_SITE_URL` se fija al compilar: tiene que estar en el entorno al correr el build (en Workers Builds: Settings > Build > Variables).
+
+Publicar: `npm run deploy` (compila y sube). Con el repo conectado en Workers Builds: comando de build `npx opennextjs-cloudflare build`, comando de deploy `npx opennextjs-cloudflare deploy`.
+
+Probar el build de Cloudflare en local: copiar `.dev.vars.example` a `.dev.vars` y `npm run preview` (http://localhost:8787).
+
+Las imágenes para compartir se pasan a JPEG con Cloudflare Images (binding `IMAGES`); en `next dev` salen en PNG.
 
 ## Desarrollo
 

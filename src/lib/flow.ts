@@ -19,7 +19,7 @@ export const ESTADO_FLOW = { pendiente: 1, pagado: 2, rechazado: 3, anulado: 4 }
 export type EstadoFlow = (typeof ESTADO_FLOW)[keyof typeof ESTADO_FLOW];
 
 export function pagoSimulado(): boolean {
-  return process.env.PAGO_SIMULADO === "1" && process.env.VERCEL_ENV !== "production";
+  return process.env.PAGO_SIMULADO === "1" && process.env.NODE_ENV !== "production";
 }
 
 function credenciales() {
