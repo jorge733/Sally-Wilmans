@@ -10,7 +10,7 @@ import {
   VINO_ANTES,
   type RespuestaEncuesta,
 } from "@/lib/encuesta";
-import { db } from "@/lib/firebase-admin";
+import { db } from "@/lib/db";
 import { hoyChile } from "@/lib/format";
 
 const textoLibre = (max: number) => z.string().trim().max(max).default("");

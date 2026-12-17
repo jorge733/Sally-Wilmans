@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requerirAdmin } from "@/lib/auth";
 import { fotosDelCuerpo, MAX_CUERPO, MAX_RESUMEN, MAX_TITULO, type ImagenArticulo } from "@/lib/blog";
 import { aArticulo } from "@/lib/data";
-import { db } from "@/lib/firebase-admin";
+import { db } from "@/lib/db";
 import { borrarImagen, subirImagen } from "@/lib/storage";
 import type { EstadoFormulario } from "../acciones";
 
@@ -121,8 +121,8 @@ export async function subirFotoArticulo(form: FormData): Promise<{ error?: strin
     const mensaje = e instanceof Error ? e.message : "";
     if (mensaje.startsWith("La foto")) return { error: mensaje };
     console.error("Error al subir foto del blog", e);
-    if (/bucket does not exist|notFound/i.test(mensaje)) {
-      return { error: "El almacenamiento de fotos todavía no está activado en Firebase (Storage)." };
+    if (/bucket not found|bucket does not exist/i.test(mensaje)) {
+      return { error: "El almacenamiento de fotos todavía no está creado en Supabase (Storage)." };
     }
     return { error: "No se pudo subir la foto. Inténtalo de nuevo en un rato." };
   }

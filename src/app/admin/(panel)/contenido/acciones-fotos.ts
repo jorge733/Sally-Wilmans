@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requerirAdmin } from "@/lib/auth";
-import { db } from "@/lib/firebase-admin";
+import { db } from "@/lib/db";
 import {
   completarFotos,
   FORMATOS,
@@ -52,8 +52,8 @@ export async function subirFotoSitio(lugar: LugarFoto, form: FormData): Promise<
     const mensaje = e instanceof Error ? e.message : "";
     if (mensaje.startsWith("La foto")) return { error: mensaje };
     console.error("Error al subir foto del sitio", e);
-    if (/bucket does not exist|notFound/i.test(mensaje)) {
-      return { error: "El almacenamiento de fotos todavía no está activado en Firebase (Storage)." };
+    if (/bucket not found|bucket does not exist/i.test(mensaje)) {
+      return { error: "El almacenamiento de fotos todavía no está creado en Supabase (Storage)." };
     }
     return { error: "No se pudo subir la foto. Inténtalo de nuevo en un rato." };
   }

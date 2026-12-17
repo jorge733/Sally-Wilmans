@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { db } from "./firebase-admin";
+import { db, type Snap } from "./db";
 import { hoyChile } from "./format";
 import { ultimoDia } from "./salida-utils";
 export { cuposLibres, salidaAbierta } from "./salida-utils";
@@ -11,7 +11,7 @@ import { completarContenido, type ContenidoSitio } from "./contenido";
 import { completarFotos, type FotosSitio } from "./fotos-sitio";
 import type { AjustesSitio, FotoGaleria, Inscripcion, Salida } from "./types";
 
-type Doc = FirebaseFirestore.DocumentSnapshot;
+type Doc = Snap;
 
 export function aSalida(d: Doc): Salida {
   const x = d.data() ?? {};
