@@ -19,11 +19,8 @@ import { JsonLd, eventoSalida } from "@/lib/datos-estructurados";
 
 type Props = { params: Promise<{ id: string }> };
 
-/** Se genera al primer visitante y se regenera cada minuto para mostrar los cupos al día. */
-export const revalidate = 60;
-export async function generateStaticParams() {
-  return [];
-}
+/** Se genera en cada visita (en Cloudflare no se usa caché de páginas). */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;

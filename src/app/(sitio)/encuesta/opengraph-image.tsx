@@ -5,6 +5,8 @@ import { SITIO } from "@/lib/site";
 export const alt = "Encuesta para jóvenes de 13 a 16 años del Club de la Montaña";
 export const size = OG_TAMANO;
 export const contentType = OG_TIPO;
+// Se genera al pedirla (no al compilar) para pasarla a JPEG con Cloudflare Images.
+export const dynamic = "force-dynamic";
 
 const ETIQUETA = "Encuesta · 13 a 16 años";
 const TITULO = "¿Qué te gustaría hacer en la montaña?";

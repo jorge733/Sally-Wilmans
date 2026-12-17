@@ -8,21 +8,9 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  // Referencia del propio worker, para regenerar páginas en segundo plano.
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "club-de-la-montana" }],
-  // Optimiza las fotos de next/image y pasa a JPEG las imágenes para compartir (src/lib/og.tsx).
   "images": { "binding": "IMAGES" },
-  // Caché de páginas. Crea los recursos una vez y pega aquí sus id (ver README > Cloudflare):
-  //   npx wrangler kv namespace create club-montana-cache
-  //   npx wrangler d1 create club-montana-tags
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "PEGAR_ID_KV" }],
-  "d1_databases": [
-    { "binding": "NEXT_TAG_CACHE_D1", "database_name": "club-montana-tags", "database_id": "PEGAR_ID_D1" }
-  ],
   "observability": { "enabled": true },
-  // Variables no secretas. Las secretas (claves de Firebase, Flow, Resend, etc.) van con
-  // `npx wrangler secret put NOMBRE` o en el panel de Cloudflare > Settings > Variables and Secrets.
-  "vars": {
-    "FLOW_API_URL": "https://www.flow.cl/api"
-  }
+  // Las variables y secretos se cargan en el panel de Cloudflare (Settings > Variables and Secrets);
+  // keep_vars evita que cada deploy los borre.
+  "keep_vars": true
 }

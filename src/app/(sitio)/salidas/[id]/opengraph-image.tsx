@@ -17,7 +17,7 @@ import { SITIO } from "@/lib/site";
 export const alt = `Salida de ${SITIO.nombre}`;
 export const size = OG_TAMANO;
 export const contentType = OG_TIPO;
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 const capitalizar = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 

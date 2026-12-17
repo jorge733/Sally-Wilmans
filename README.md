@@ -123,18 +123,13 @@ El sitio se publica en Cloudflare (Workers & Pages) con [OpenNext](https://openn
 
 > **Estado:** la migración está en curso. `firebase-admin` (Firestore) no funciona dentro de Workers (usa generación de código con `new Function`, que Cloudflare bloquea), así que las páginas que leen Firestore al momento fallan. Se resuelve al cambiar Firebase por Supabase.
 
-Primera vez:
+Publicación: el repositorio está conectado en Cloudflare (Workers & Pages > club-de-la-montana) y publica solo con cada cambio en `main`.
 
-1. `npx wrangler login`
-2. Crear la caché de páginas y pegar los id en `wrangler.jsonc`:
-   - `npx wrangler kv namespace create club-montana-cache` → `NEXT_INC_CACHE_KV`
-   - `npx wrangler d1 create club-montana-tags` → `NEXT_TAG_CACHE_D1`
-3. Variables secretas (las mismas de `.env.example`): `npx wrangler secret put NOMBRE`, o en el panel de Cloudflare > Workers & Pages > club-de-la-montana > Settings > Variables and Secrets.
-4. `NEXT_PUBLIC_SITE_URL` se fija al compilar: tiene que estar en el entorno al correr el build (en Workers Builds: Settings > Build > Variables).
+- Comando de build: `npx opennextjs-cloudflare build` · deploy: `npx opennextjs-cloudflare deploy` · preview: `npx opennextjs-cloudflare upload`.
+- No hay caché de páginas: todas se generan en cada visita, así que no hay que crear KV ni D1 y el build no necesita claves.
+- Variables y secretos (los de `.env.example`, más `SITE_URL` con la dirección pública del sitio): Cloudflare > club-de-la-montana > Settings > Variables and Secrets. `keep_vars` en `wrangler.jsonc` evita que un deploy los borre.
 
-Publicar: `npm run deploy` (compila y sube). Con el repo conectado en Workers Builds: comando de build `npx opennextjs-cloudflare build`, comando de deploy `npx opennextjs-cloudflare deploy`.
-
-Probar el build de Cloudflare en local: copiar `.dev.vars.example` a `.dev.vars` y `npm run preview` (http://localhost:8787).
+Desde la terminal: `npx wrangler login` y `npm run deploy`. Para probar el build de Cloudflare en local: copiar `.dev.vars.example` a `.dev.vars` y `npm run preview` (http://localhost:8787).
 
 Las imágenes para compartir se pasan a JPEG con Cloudflare Images (binding `IMAGES`); en `next dev` salen en PNG.
 

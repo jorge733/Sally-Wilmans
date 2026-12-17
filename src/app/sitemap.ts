@@ -3,7 +3,7 @@ import { articulosPublicados, salidasPublicas } from "@/lib/data";
 import { urlSitio } from "@/lib/site";
 
 /** /sitemap.xml: inicio, salidas vigentes, blog y encuesta. Se regenera cada hora. */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = urlSitio();
