@@ -2,11 +2,11 @@
 
 Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y pagan en línea con Flow. Sally administra todo desde su propio panel.
 
-**Stack:** Next.js (Cloudflare Workers, con OpenNext; antes Vercel) · Firebase (Firestore, Auth, Storage) · Flow (flow.cl) · correos con Resend.
+**Stack:** Next.js en Cloudflare Workers (con OpenNext) · Supabase (base de datos Postgres y fotos) · Flow (flow.cl) · correos con Resend. Antes: Vercel y Firebase.
 
 ## Estado
 
-El sitio público y el panel funcionan con datos reales en Firestore. Lo que queda está en **Pendiente**.
+El sitio público y el panel funcionan con datos reales en Supabase. Lo que queda está en **Pendiente**.
 
 **Sitio público**
 
@@ -30,9 +30,9 @@ El sitio público y el panel funcionan con datos reales en Firestore. Lo que que
 
 **Pendiente**
 
-1. Pago real: cargar `FLOW_API_KEY` y `FLOW_SECRET_KEY` de Sally en Vercel y hacer una compra de prueba en sandbox.flow.cl.
+1. Pago real: cargar `FLOW_API_KEY` y `FLOW_SECRET_KEY` de Sally en Cloudflare y hacer una compra de prueba en sandbox.flow.cl.
 2. Verificar el dominio del remitente en Resend.
-3. Dominio propio. Al tenerlo: cambiar `NEXT_PUBLIC_SITE_URL` en Vercel, agregar el sitio en Google Search Console, poner el código de verificación en `GOOGLE_SITE_VERIFICATION`, volver a publicar y enviar `/sitemap.xml` desde Search Console. Poner el link del sitio en la bio de Instagram y crear el Perfil de Empresa en Google.
+3. Dominio propio. Al tenerlo: cambiar `SITE_URL` en Cloudflare, agregar el sitio en Google Search Console, poner el código de verificación en `GOOGLE_SITE_VERIFICATION`, volver a publicar y enviar `/sitemap.xml` desde Search Console. Poner el link del sitio en la bio de Instagram y crear el Perfil de Empresa en Google.
 
 ## Panel (/admin)
 
@@ -46,9 +46,9 @@ El sitio público y el panel funcionan con datos reales en Firestore. Lo que que
 
 Acceso:
 
-- Se entra con una sola clave, guardada en Vercel como `ADMIN_PASSWORD` (variable secreta).
+- Se entra con una sola clave, guardada en Cloudflare como `ADMIN_PASSWORD` (variable secreta).
 - La sesión dura 7 días, en una cookie firmada con `SESSION_SECRET`. Si cambias `SESSION_SECRET`, se cierran todas las sesiones.
-- Para cambiar la clave: Vercel → Settings → Environment Variables → `ADMIN_PASSWORD`, y volver a publicar.
+- Para cambiar la clave: Cloudflare → Workers & Pages → club-de-la-montana → Settings → Variables and Secrets → `ADMIN_PASSWORD`.
 
 ## Difusión de WhatsApp
 
@@ -69,24 +69,23 @@ Para quienes no compran en el sitio, cada salida tiene un enlace secreto (`/sali
 - En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
 - El enlace sale de firmar el id de la salida con `SESSION_SECRET` (`src/lib/enlace-externo.ts`): no se guarda y no se puede adivinar. Cambiar `SESSION_SECRET` cambia todos los enlaces.
 
-## Firebase
+## Supabase
 
-- Proyecto: `clubdelamontana-chile` (consola: https://console.firebase.google.com/project/clubdelamontana-chile)
-- Firestore en `southamerica-west1` (Santiago). Las reglas bloquean el acceso desde el navegador; todo pasa por el servidor con `firebase-admin`.
-- Las credenciales del servidor están como variables de entorno en Vercel (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, etc.).
-- Storage guarda las fotos que se suben desde el panel (carpeta `public/`, solo lectura para el público; `storage.rules`). Las fotos se achican en el navegador (lado mayor 1920 px) antes de subirse.
+- Proyecto `club-de-la-montana` en supabase.com (región São Paulo).
+- **Base de datos:** cada colección es una tabla con `id`, `data` (el documento en JSON) y `version`: `salidas`, `inscripciones`, `blog`, `ajustes`, `galeria`, `encuesta_jovenes`. El esquema está en `supabase/esquema.sql` y se corre en Supabase → SQL Editor (se puede volver a correr).
+- `src/lib/db.ts` da una API parecida a la de Firestore (`db.collection(...).doc(...)`, `where`, `runTransaction`). Los cambios se guardan con la función `guardar_documentos`, que rechaza un cambio si otro se cruzó (así no se pisan los cupos) y lo vuelve a intentar.
+- **Fotos:** carpeta pública `fotos` de Supabase Storage. Se achican en el navegador (lado mayor 1920 px) antes de subirse.
+- Solo el servidor entra a la base de datos, con `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → Secret keys). Las tablas tienen RLS activado y sin permisos para el navegador.
 
-Publicar reglas:
+### Copia desde Firebase
 
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage
-```
+El sitio usaba Firebase (proyecto `clubdelamontana-chile`). Para pasar todo a Supabase, una vez:
 
-Emuladores locales (sin tocar datos reales):
+1. En Cloudflare deben estar `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY` (cuenta de servicio de Firebase).
+2. Entrar al panel en `/admin/migrar` y pulsar **Copiar datos**: copia las colecciones con los mismos id. Repetirlo reemplaza los documentos con los de Firebase.
+3. Pulsar **Copiar fotos** hasta que diga «Faltan: 0»: baja cada foto de Firebase Storage, la sube a Supabase con la misma ruta y cambia las URL.
 
-```bash
-firebase emulators:start --project demo-club-montana
-```
+Después se pueden borrar las variables `FIREBASE_*` de Cloudflare y la página `/admin/migrar` (`src/app/admin/(panel)/migrar` y `src/lib/migracion-firebase.ts`).
 
 ## Pagos (Flow)
 
@@ -95,7 +94,7 @@ firebase emulators:start --project demo-club-montana
 3. En ambos casos se consulta el estado a la API de Flow y se marca la inscripción como pagada. Se envían los correos una sola vez.
 4. Si el pago se rechaza, el cupo sigue guardado y el apoderado puede reintentar desde `/inscripcion/[id]`. Si no paga en 30 minutos, el cupo se libera solo.
 
-Para probar con dinero ficticio: crea una cuenta en https://sandbox.flow.cl, usa sus credenciales y `FLOW_API_URL=https://sandbox.flow.cl/api`. Flow tiene que poder llegar a la URL del sitio, así que se prueba en un deploy de Vercel, no en localhost. En local, `PAGO_SIMULADO=1` salta Flow.
+Para probar con dinero ficticio: crea una cuenta en https://sandbox.flow.cl, usa sus credenciales y `FLOW_API_URL=https://sandbox.flow.cl/api`. Flow tiene que poder llegar a la URL del sitio, así que se prueba en la dirección de Cloudflare, no en localhost. En local, `PAGO_SIMULADO=1` salta Flow.
 
 Si corres un segundo servidor de desarrollo en la misma carpeta (por ejemplo, desde otra sesión), usa la configuración `web-aparte` de `.claude/launch.json`: compila en `.next-aparte` en el puerto 3005 para no pisar la carpeta `.next`.
 
@@ -121,8 +120,6 @@ El texto está en `src/lib/devoluciones.ts`. Si la política cambia, edita ese a
 
 El sitio se publica en Cloudflare (Workers & Pages) con [OpenNext](https://opennext.js.org/cloudflare). Configuración en `wrangler.jsonc` y `open-next.config.ts`.
 
-> **Estado:** la migración está en curso. `firebase-admin` (Firestore) no funciona dentro de Workers (usa generación de código con `new Function`, que Cloudflare bloquea), así que las páginas que leen Firestore al momento fallan. Se resuelve al cambiar Firebase por Supabase.
-
 Publicación: el repositorio está conectado en Cloudflare (Workers & Pages > club-de-la-montana) y publica solo con cada cambio en `main`.
 
 - Comando de build: `npx opennextjs-cloudflare build` · deploy: `npx opennextjs-cloudflare deploy` · preview: `npx opennextjs-cloudflare upload`.
@@ -145,7 +142,7 @@ Abre http://localhost:3000. Las variables de entorno están descritas en `.env.e
 Para cargar salidas desde un JSON (por ejemplo `scripts/datos-ejemplo.json`):
 
 ```bash
-npm run cargar -- --emulador scripts/datos-ejemplo.json
+npm run cargar -- scripts/datos-ejemplo.json
 ```
 
 En `logo/` están los logos del club y en `redes/` el material para anunciar el sitio en Instagram.

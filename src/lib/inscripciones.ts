@@ -1,6 +1,5 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
-import { db } from "./firebase-admin";
+import { db, type Snap } from "./db";
 import { aInscripcion, aSalida } from "./data";
 import { fechaLarga, rangoDias } from "./format";
 import {
@@ -21,7 +20,7 @@ import { VERSION_DEVOLUCIONES } from "./devoluciones";
 import { ESTADO_FLOW, type EstadoFlow } from "./flow";
 import type { Inscripcion, Nino, SemanaInscrita } from "./types";
 
-type Doc = FirebaseFirestore.DocumentSnapshot;
+type Doc = Snap;
 
 /** Minutos que se guarda el cupo mientras el apoderado paga. */
 export const MINUTOS_RESERVA = 30;
@@ -54,7 +53,7 @@ function cambiosCupos(
   signo: 1 | -1,
 ): Record<string, unknown> {
   const delta = signo * insc.cantidad;
-  if (!insc.semanas?.length) return { cuposTomados: FieldValue.increment(delta) };
+  if (!insc.semanas?.length) return { cuposTomados: aSalida(salidaSnap).cuposTomados + delta };
   const elegidas = new Map(insc.semanas.map((w) => [w.id, new Set(diasInscritos(w))]));
   const semanas = aSalida(salidaSnap).semanas.map((w) => {
     const dias = elegidas.get(w.id);

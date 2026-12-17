@@ -7,7 +7,7 @@ import { cerrarSesion, requerirAdmin } from "@/lib/auth";
 import { aSalida } from "@/lib/data";
 import { esquemaContenido } from "@/lib/contenido";
 import { MAX_FOTOS_SALIDA } from "@/lib/salida-utils";
-import { db } from "@/lib/firebase-admin";
+import { db } from "@/lib/db";
 import { borrarImagen, copiarImagen, subirImagen } from "@/lib/storage";
 import type { FotoSalida, Semana } from "@/lib/types";
 
@@ -272,10 +272,10 @@ export async function subirFotoSalida(id: string, form: FormData): Promise<Estad
     // Errores de validación nuestros (tipo o peso): se muestran tal cual.
     if (mensaje.startsWith("La foto")) return { error: mensaje };
     console.error("Error al subir foto de salida", e);
-    if (/bucket does not exist|notFound/i.test(mensaje)) {
+    if (/bucket not found|bucket does not exist/i.test(mensaje)) {
       return {
         error:
-          "El almacenamiento de fotos todavía no está activado en Firebase (Storage). Hay que activarlo para poder subir fotos.",
+          "El almacenamiento de fotos todavía no está creado en Supabase (Storage). Hay que correr supabase/esquema.sql para poder subir fotos.",
       };
     }
     return { error: "No se pudo subir la foto. Inténtalo de nuevo en un rato." };

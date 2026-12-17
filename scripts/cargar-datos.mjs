@@ -1,67 +1,32 @@
 #!/usr/bin/env node
 /**
- * Carga salidas y ajustes en Firestore desde un archivo JSON.
- * Mientras no exista el panel, así se cargan las fechas que mande Sally.
+ * Carga salidas y ajustes en Supabase desde un archivo JSON.
  *
- *   Emuladores:  npm run cargar -- --emulador [archivo.json]
- *   Real:        npm run cargar -- --proyecto clubdelamontana-chile [archivo.json]
+ *   SUPABASE_URL=... SUPABASE_SECRET_KEY=... npm run cargar -- [archivo.json]
  *
- * En modo real usa la sesión de firebase-tools (`firebase login`), así que no
- * hace falta descargar claves. Cada salida se guarda con su `id`: si ya existe,
- * se reemplaza (incluido el contador de cupos tomados).
+ * (o con las variables en .env.local). Cada salida se guarda con su `id`: si ya existe,
+ * se reemplaza (incluido el contador de cupos tomados). Los ajustes se mezclan con los guardados.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
 
-const args = process.argv.slice(2);
-const emulador = args.includes("--emulador");
-const iProyecto = args.indexOf("--proyecto");
-const proyecto = emulador ? "demo-club-montana" : args[iProyecto + 1];
-const archivo = args.find((a, i) => !a.startsWith("--") && i !== iProyecto + 1) ?? "scripts/datos-ejemplo.json";
-
-if (!emulador && (iProyecto === -1 || !proyecto)) {
-  console.error("Indica --emulador o --proyecto <id>");
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+const url = process.env.SUPABASE_URL;
+const clave = process.env.SUPABASE_SECRET_KEY;
+if (!url || !clave) {
+  console.error("Faltan SUPABASE_URL y SUPABASE_SECRET_KEY (en el entorno o en .env.local).");
   process.exit(1);
 }
-
-/** Token de acceso a partir de la sesión de `firebase login`. */
-async function token() {
-  if (emulador) return "owner";
-  const require = createRequire(import.meta.url);
-  const npmGlobal = process.env.APPDATA ? path.join(process.env.APPDATA, "npm") : "/usr/local";
-  const auth = require(path.join(npmGlobal, "node_modules/firebase-tools/lib/auth"));
-  const home = process.env.USERPROFILE ?? process.env.HOME;
-  const cfg = JSON.parse(readFileSync(path.join(home, ".config/configstore/firebase-tools.json"), "utf8"));
-  const t = await auth.getAccessToken(cfg.tokens.refresh_token, ["https://www.googleapis.com/auth/cloud-platform"]);
-  return t.access_token;
-}
-
-/** Convierte un valor JS al formato de la API REST de Firestore. */
-function valor(v) {
-  if (v === null || v === undefined) return { nullValue: null };
-  if (typeof v === "boolean") return { booleanValue: v };
-  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-  if (typeof v === "string") return { stringValue: v };
-  if (Array.isArray(v)) return { arrayValue: { values: v.map(valor) } };
-  return { mapValue: { fields: campos(v) } };
-}
-const campos = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, valor(v)]));
-
-const base = emulador
-  ? `http://${process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080"}/v1`
-  : "https://firestore.googleapis.com/v1";
-const raiz = `projects/${proyecto}/databases/(default)/documents`;
+const archivo = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "scripts/datos-ejemplo.json";
+const supabase = createClient(url, clave, { auth: { persistSession: false } });
 
 const datos = JSON.parse(readFileSync(archivo, "utf8"));
 const ahora = Date.now();
-const writes = [];
+const cambios = [];
 
 if (datos.ajustes) {
-  writes.push({
-    update: { name: `${raiz}/ajustes/sitio`, fields: campos(datos.ajustes) },
-    updateMask: { fieldPaths: Object.keys(datos.ajustes) },
-  });
+  const { data } = await supabase.from("ajustes").select("data").eq("id", "sitio").maybeSingle();
+  cambios.push({ tabla: "ajustes", id: "sitio", data: { ...(data?.data ?? {}), ...datos.ajustes }, version: null });
 }
 for (const { id, ...s } of datos.salidas ?? []) {
   if (!id) throw new Error(`Falta el id en la salida "${s.titulo}"`);
@@ -76,18 +41,12 @@ for (const { id, ...s } of datos.salidas ?? []) {
     creadoEn: s.creadoEn || ahora,
     actualizadoEn: ahora,
   };
-  writes.push({ update: { name: `${raiz}/salidas/${id}`, fields: campos(doc) } });
+  cambios.push({ tabla: "salidas", id, data: doc, version: null });
 }
 
-const r = await fetch(`${base}/${raiz}:commit`, {
-  method: "POST",
-  headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
-  body: JSON.stringify({ writes }),
-});
-if (!r.ok) {
-  console.error("Error de Firestore:", r.status, await r.text());
+const { error } = await supabase.rpc("guardar_documentos", { cambios });
+if (error) {
+  console.error("Error de Supabase:", error.message);
   process.exit(1);
 }
-console.log(
-  `Listo en ${emulador ? "emuladores" : proyecto}: ${datos.salidas?.length ?? 0} salidas${datos.ajustes ? " y ajustes" : ""}.`,
-);
+console.log(`Listo: ${datos.salidas?.length ?? 0} salidas${datos.ajustes ? " y ajustes" : ""}.`);

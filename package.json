@@ -10,12 +10,10 @@
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
-    "emuladores": "firebase emulators:start --project demo-club-montana",
     "cargar": "node scripts/cargar-datos.mjs"
   },
   "dependencies": {
-    "firebase-admin": "^14.5.0",
-    "google-auth-library": "^11.4.1",
+    "@supabase/supabase-js": "^2.120.1",
     "next": "^15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",

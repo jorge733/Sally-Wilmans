@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { obtenerAjustes, obtenerInscripcion, obtenerSalida } from "@/lib/data";
 import { crearPago, ESTADO_FLOW, pagoSimulado } from "@/lib/flow";
-import { db } from "@/lib/firebase-admin";
+import { db } from "@/lib/db";
 import { edades, nombreNino, normalizarRut, rutValido } from "@/lib/format";
 import { GRUPOS_SANGUINEOS } from "@/lib/types";
 import { cancelarReserva, ErrorInscripcion, registrarPago, reservar } from "@/lib/inscripciones";
