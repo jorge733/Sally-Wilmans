@@ -113,7 +113,9 @@ export const PREGUNTAS = [
 
 export function urlSitio(): string {
   // SITE_URL se lee al momento (variable de Cloudflare); NEXT_PUBLIC_SITE_URL queda fija al compilar.
-  return (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const url = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
+  // Si la variable quedó sin "https://", se agrega (sin eso fallan todas las páginas).
+  return /^https?:\/\//.test(url) ? url : `https://${url}`;
 }
 
 /**
