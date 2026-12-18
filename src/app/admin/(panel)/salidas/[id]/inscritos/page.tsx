@@ -9,6 +9,7 @@ import { AccionesPago } from "./AccionesPago";
 import { BotonCopiarTelefonos } from "./BotonCopiarTelefonos";
 import { BotonCopiarEnlace } from "./BotonCopiarEnlace";
 import { BotonImprimir } from "./BotonImprimir";
+import { HojaSalida } from "./HojaSalida";
 
 export const metadata = { title: "Inscritos" };
 
@@ -38,6 +39,9 @@ export default async function Inscritos({ params, searchParams }: Props) {
 
   return (
     <>
+      <HojaSalida salida={salida} semana={semana} dia={dia} inscripciones={pagadas} />
+      {/* Al imprimir sale solo la hoja de arriba, pensada para llevar a la salida. */}
+      <div className="no-print">
       <Link href={`/admin/salidas/${id}`} className="no-print text-sm font-medium text-gris hover:text-tinta">
         ← {salida.titulo}
       </Link>
@@ -272,6 +276,7 @@ export default async function Inscritos({ params, searchParams }: Props) {
           {fechaHora(Math.max(...pendientes.map((p) => p.expiraEn)))}; si no pagan, se libera solo.
         </p>
       )}
+      </div>
     </>
   );
 }
