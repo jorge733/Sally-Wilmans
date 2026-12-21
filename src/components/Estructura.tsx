@@ -113,8 +113,8 @@ export function Pie({ ajustes }: { ajustes: AjustesSitio }) {
           </ul>
         </div>
         <div className="text-sm">
-          <div className="mb-3 font-semibold text-white">Pagos seguros</div>
-          <p>Las inscripciones se pagan en línea con Flow: débito, crédito y otros medios.</p>
+          <div className="mb-3 font-semibold text-white">Pagos</div>
+          <p>Después de enviar la ficha, el pago se coordina directo con Sally por WhatsApp.</p>
           <Link href="/blog" className="mt-3 block underline underline-offset-4 hover:text-white">
             Blog del club
           </Link>

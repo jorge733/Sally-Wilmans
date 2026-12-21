@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IconoCheck, IconoMochila } from "@/components/Iconos";
-import { obtenerInscripcion, obtenerSalida } from "@/lib/data";
-import { ESTADO_FLOW } from "@/lib/flow";
-import { clp, fechaHora, fechaSalida, horaChile, rangoDias, edadNino, nombreNino } from "@/lib/format";
+import { IconoWhatsapp } from "@/components/Iconos";
+import { obtenerAjustes, obtenerInscripcion, obtenerSalida } from "@/lib/data";
+import { clp, fechaHora, fechaSalida, edadNino, linkWhatsapp, nombreNino } from "@/lib/format";
 import { textoSemanaInscrita } from "@/lib/salida-utils";
-import { BotonImprimir, BotonReintentar, Refrescar } from "./Clientes";
+import { BotonImprimir } from "./Clientes";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -16,10 +16,11 @@ export const dynamic = "force-dynamic";
 export default async function PaginaEstadoInscripcion({ params }: Props) {
   const insc = await obtenerInscripcion((await params).id);
   if (!insc) notFound();
-  const salida = await obtenerSalida(insc.salidaId);
+  const [salida, ajustes] = await Promise.all([obtenerSalida(insc.salidaId), obtenerAjustes()]);
 
-  const vencida = insc.estado === "expirada" || (insc.estado === "pendiente" && insc.expiraEn < Date.now());
-  const rechazado = insc.flow?.status === ESTADO_FLOW.rechazado || insc.flow?.status === ESTADO_FLOW.anulado;
+  const mensajePago = `Hola Sally, envié la ficha de inscripción para "${insc.salidaTitulo}": ${insc.ninos
+    .map(nombreNino)
+    .join(", ")}. Total: ${clp(insc.total)} (N.º de inscripción ${insc.id}). ¿Cómo hago el pago?`;
 
   const resumen = (
     <div className="rounded-2xl bg-marca p-5 text-white">
@@ -49,9 +50,26 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
           </div>
           <h1 className="mt-4 text-3xl font-semibold text-marca">¡Ficha recibida!</h1>
           <p className="mt-2 text-gris">
-            Tu cupo quedó guardado. Sally confirmará tu pago por WhatsApp. Enviamos un resumen a{" "}
-            <b className="text-tinta">{insc.apoderado.email}</b>.
+            Tu cupo quedó guardado. Enviamos un resumen a <b className="text-tinta">{insc.apoderado.email}</b>.
           </p>
+          <div className="mt-6 rounded-xl bg-crema p-5">
+            <div className="text-sm text-gris">Total a pagar</div>
+            <div className="text-2xl font-bold">{clp(insc.total)}</div>
+            <p className="mt-2 text-sm text-gris">
+              El pago se coordina directo con Sally por WhatsApp. Escríbele para recibir los datos de pago; ella
+              confirma tu inscripción cuando lo reciba.
+            </p>
+            {ajustes.whatsapp && (
+              <a
+                href={linkWhatsapp(ajustes.whatsapp, mensajePago)}
+                target="_blank"
+                rel="noopener"
+                className="btn btn-primario mt-4"
+              >
+                <IconoWhatsapp className="size-5" /> Coordinar el pago por WhatsApp
+              </a>
+            )}
+          </div>
         </div>
         {resumen}
         <div className="rounded-2xl bg-white p-6 text-sm">
@@ -108,12 +126,6 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
                 <dd className="font-semibold">{fechaHora(insc.pagadoEn)}</dd>
               </div>
             )}
-            {insc.flow?.flowOrder ? (
-              <div>
-                <dt className="text-gris">N° de orden Flow</dt>
-                <dd className="font-semibold">{insc.flow.flowOrder}</dd>
-              </div>
-            ) : null}
             {salida?.puntoEncuentro && (
               <div className="sm:col-span-2">
                 <dt className="text-gris">Punto de encuentro</dt>
@@ -147,44 +159,18 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
   } else if (insc.estado === "anulada") {
     contenido = (
       <Aviso titulo="Esta inscripción fue anulada">
-        El pago se anuló o fue reembolsado, así que el cupo quedó libre. Si crees que es un error, escríbenos.
+        El cupo quedó libre. Si crees que es un error, escríbenos.
       </Aviso>
     );
-  } else if (vencida) {
+  } else {
     contenido = (
-      <Aviso titulo="La reserva venció">
-        No recibimos el pago dentro de los 30 minutos, así que el cupo se liberó. Si ya pagaste, escríbenos y lo
-        revisamos.
+      <Aviso titulo="Esta inscripción no está vigente">
+        El cupo se liberó. Si ya pagaste, escríbenos y lo revisamos.
         <div className="mt-6">
           <Link href={`/salidas/${insc.salidaId}/inscripcion`} className="btn btn-primario">
             Inscribir de nuevo
           </Link>
         </div>
-      </Aviso>
-    );
-  } else if (rechazado) {
-    contenido = (
-      <Aviso titulo="El pago no se completó">
-        Flow no aprobó el pago. Tu cupo sigue guardado hasta las {horaChile(insc.expiraEn)} h:
-        puedes intentarlo otra vez con el mismo u otro medio de pago.
-        <div className="mt-6">
-          <BotonReintentar inscripcionId={insc.id} />
-        </div>
-      </Aviso>
-    );
-  } else {
-    contenido = (
-      <Aviso titulo="Estamos confirmando tu pago">
-        <Refrescar />
-        Esto suele tardar unos segundos; la página se actualiza sola. Tu cupo queda guardado hasta las{" "}
-        {horaChile(insc.expiraEn)} h.
-        {insc.flow?.url && (
-          <div className="mt-6">
-            <a href={insc.flow.url} className="btn btn-secundario text-marca">
-              Volver a Flow para pagar
-            </a>
-          </div>
-        )}
       </Aviso>
     );
   }

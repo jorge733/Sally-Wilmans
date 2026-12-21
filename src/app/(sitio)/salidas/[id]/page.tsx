@@ -171,7 +171,7 @@ export default async function DetalleSalida({ params }: Props) {
                 quieres quedar en lista de espera.
               </div>
             )}
-            <p className="mt-4 text-center text-xs text-gris">Pago seguro con Flow · débito, crédito y otros medios</p>
+            <p className="mt-4 text-center text-xs text-gris">Envías la ficha y coordinas el pago con Sally por WhatsApp</p>
             <a
               href={linkWhatsapp(ajustes.whatsapp, `Hola, tengo una duda sobre la salida "${salida.titulo}"`)}
               target="_blank"

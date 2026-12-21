@@ -52,8 +52,8 @@ export const PASOS = [
     texto: "Datos de cada niño, alergias y salud, quién lo retira, contacto de emergencia y tu autorización.",
   },
   {
-    titulo: "Paga en línea",
-    texto: "Con Flow: tarjeta de débito, crédito u otros medios. El cupo queda reservado al pagar.",
+    titulo: "Coordina el pago",
+    texto: "Al enviar la ficha tu cupo queda guardado. Escríbele a Sally por WhatsApp para pagar.",
   },
   {
     titulo: "¡Nos vemos en el cerro!",
@@ -91,7 +91,7 @@ export const PREGUNTAS = [
   },
   {
     p: "¿Qué pasa si la salida se llena?",
-    r: "El cupo se descuenta solo al pagar. Cuando no quedan cupos, la fecha aparece como completa y ya no recibe inscripciones.",
+    r: "El cupo se guarda al enviar la ficha. Cuando no quedan cupos, la fecha aparece como completa y ya no recibe inscripciones.",
   },
   {
     p: "¿Puedo inscribir a más de un hijo?",
@@ -99,7 +99,7 @@ export const PREGUNTAS = [
   },
   {
     p: "¿Cómo pago?",
-    r: "En línea a través de Flow, con tarjeta de débito o crédito (Webpay) u otros medios de pago que ofrece Flow.",
+    r: "Por ahora, directo con Sally: después de enviar la ficha, escríbele por WhatsApp y te envía los datos para pagar. Ella confirma la inscripción cuando recibe el pago.",
   },
   {
     p: "¿Qué pasa si llueve o hay mal tiempo?",

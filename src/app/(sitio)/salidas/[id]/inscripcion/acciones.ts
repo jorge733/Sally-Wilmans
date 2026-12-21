@@ -1,13 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import { obtenerAjustes, obtenerInscripcion, obtenerSalida } from "@/lib/data";
-import { crearPago, ESTADO_FLOW, pagoSimulado } from "@/lib/flow";
+import { obtenerAjustes, obtenerSalida } from "@/lib/data";
 import { db } from "@/lib/db";
 import { edades, nombreNino, normalizarRut, rutValido } from "@/lib/format";
 import { GRUPOS_SANGUINEOS } from "@/lib/types";
-import { cancelarReserva, ErrorInscripcion, registrarPago, reservar } from "@/lib/inscripciones";
-import { tokenExternoValido } from "@/lib/enlace-externo";
+import { ErrorInscripcion, reservar } from "@/lib/inscripciones";
 import { enviarAvisosInscripcion } from "@/lib/email";
 import { aSalida } from "@/lib/data";
 
@@ -63,20 +61,15 @@ const esquema = z.object({
 export type DatosFicha = z.input<typeof esquema>;
 
 /**
- * Ficha para quienes no pagan en el sitio (el pago se coordina directo con Sally).
- * Solo funciona con el enlace secreto de la salida. Toma el cupo y avisa por correo,
- * sin pasar por Flow; Sally confirma el pago desde el panel.
+ * Envía la ficha: toma el cupo y avisa por correo. Por ahora no hay pago en el sitio:
+ * el apoderado coordina el pago con Sally por WhatsApp y ella lo confirma desde el panel.
  */
-export async function inscribirSinPago(
+export async function inscribir(
   datos: DatosFicha,
-  token: string,
 ): Promise<{ ok: true; inscripcionId: string } | { ok: false; error: string }> {
   const r = esquema.safeParse(datos);
   if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Revisa los datos de la ficha" };
   const d = r.data;
-  if (!tokenExternoValido(d.salidaId, token)) {
-    return { ok: false, error: "Este enlace no es válido. Pide a Sally que te lo envíe de nuevo." };
-  }
 
   const [salida, ajustes] = await Promise.all([obtenerSalida(d.salidaId), obtenerAjustes()]);
   if (!salida) return { ok: false, error: "La salida no existe." };
@@ -108,102 +101,13 @@ export async function inscribirSinPago(
       await enviarAvisosInscripcion({ ...insc, avisosEnviados: true }, aSalida(fresca));
     } catch (e) {
       // La ficha ya quedó guardada y Sally la ve en el panel; el correo no debe frenar al apoderado.
-      console.error("No se pudieron enviar los avisos de la ficha sin pago", e);
+      console.error("No se pudieron enviar los avisos de la ficha", e);
       await ref.update({ avisosEnviados: false }).catch(() => {});
     }
     return { ok: true, inscripcionId: insc.id };
   } catch (e) {
     if (e instanceof ErrorInscripcion) return { ok: false, error: e.message };
-    console.error("No se pudo guardar la ficha sin pago", e);
+    console.error("No se pudo guardar la ficha", e);
     return { ok: false, error: "No pudimos guardar la ficha. Intenta de nuevo en unos minutos." };
   }
-}
-
-export type ResultadoInscripcion =
-  | { ok: true; inscripcionId: string; urlPago: string | null }
-  | { ok: false; error: string };
-
-/**
- * Reserva el cupo y crea el pago en Flow.
- * Devuelve la URL de Flow a la que hay que mandar al apoderado
- * (o `urlPago: null` cuando el pago está simulado en desarrollo).
- */
-export async function iniciarInscripcion(datos: DatosFicha): Promise<ResultadoInscripcion> {
-  const r = esquema.safeParse(datos);
-  if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Revisa los datos de la ficha" };
-  const d = r.data;
-
-  const [salida, ajustes] = await Promise.all([obtenerSalida(d.salidaId), obtenerAjustes()]);
-  if (!salida) return { ok: false, error: "La salida no existe." };
-  const fuera = d.ninos.find((n) => n.edad < salida.edadMin || n.edad > salida.edadMax);
-  if (fuera) {
-    return {
-      ok: false,
-      error: `${nombreNino(fuera)} no está en el rango de edad de esta salida (${edades(salida.edadMin, salida.edadMax)}).`,
-    };
-  }
-
-  let inscripcionId: string | null = null;
-  try {
-    const insc = await reservar({
-      salidaId: salida.id,
-      apoderado: { ...d.apoderado, email: d.apoderado.email.toLowerCase() },
-      emergencia: d.emergencia,
-      retiro: d.retiro,
-      centroMedico: d.centroMedico,
-      comentarios: d.comentarios,
-      ninos: d.ninos,
-      dias: d.dias,
-      textoAutorizacion: ajustes.textoAutorizacion,
-    });
-    inscripcionId = insc.id;
-
-    if (pagoSimulado()) return { ok: true, inscripcionId, urlPago: null };
-
-    const pago = await crearPago(insc);
-    await db.collection("inscripciones").doc(insc.id).update({
-      "flow.token": pago.token,
-      "flow.flowOrder": pago.flowOrder,
-      "flow.url": pago.url,
-      "flow.status": ESTADO_FLOW.pendiente,
-    });
-    return { ok: true, inscripcionId, urlPago: pago.url };
-  } catch (e) {
-    if (e instanceof ErrorInscripcion) return { ok: false, error: e.message };
-    console.error("No se pudo iniciar la inscripción", e);
-    // Si la reserva alcanzó a crearse, se libera el cupo para no dejarlo tomado sin pago.
-    if (inscripcionId) await cancelarReserva(inscripcionId).catch(() => {});
-    return { ok: false, error: "No pudimos conectar con el sistema de pago. Intenta de nuevo en unos minutos." };
-  }
-}
-
-/** Crea un nuevo pago en Flow para una inscripción pendiente cuyo pago anterior fue rechazado. */
-export async function reintentarPago(inscripcionId: string): Promise<ResultadoInscripcion> {
-  const insc = await obtenerInscripcion(inscripcionId);
-  if (!insc || insc.estado !== "pendiente" || !insc.cupoReservado || insc.expiraEn < Date.now()) {
-    return { ok: false, error: "Esta reserva ya no está vigente. Vuelve a inscribir desde la salida." };
-  }
-  if (pagoSimulado()) return { ok: true, inscripcionId, urlPago: null };
-  try {
-    const pago = await crearPago(insc, Date.now().toString(36));
-    await db.collection("inscripciones").doc(insc.id).update({
-      "flow.token": pago.token,
-      "flow.flowOrder": pago.flowOrder,
-      "flow.url": pago.url,
-      "flow.status": ESTADO_FLOW.pendiente,
-    });
-    return { ok: true, inscripcionId, urlPago: pago.url };
-  } catch (e) {
-    console.error("No se pudo reintentar el pago", e);
-    return { ok: false, error: "No pudimos conectar con el sistema de pago. Intenta de nuevo en unos minutos." };
-  }
-}
-
-/** Solo en desarrollo con PAGO_SIMULADO=1: marca la inscripción como pagada sin pasar por Flow. */
-export async function simularPago(inscripcionId: string): Promise<{ ok: boolean }> {
-  if (!pagoSimulado()) return { ok: false };
-  const insc = await obtenerInscripcion(inscripcionId);
-  if (!insc) return { ok: false };
-  await registrarPago(insc.id, { flowOrder: 0, status: ESTADO_FLOW.pagado, monto: insc.total });
-  return { ok: true };
 }

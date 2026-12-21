@@ -15,9 +15,7 @@ import {
   semanaCompletaAbierta,
   tomadosEn,
 } from "./salida-utils";
-import { enviarAvisosInscripcion } from "./email";
 import { VERSION_DEVOLUCIONES } from "./devoluciones";
-import { ESTADO_FLOW, type EstadoFlow } from "./flow";
 import type { Inscripcion, Nino, SemanaInscrita } from "./types";
 
 type Doc = Snap;
@@ -182,28 +180,6 @@ export async function reservar(datos: DatosInscripcion): Promise<Inscripcion> {
   });
 }
 
-/** true si ya no caben los niños de la inscripción (en la salida o en alguna de sus semanas). */
-function hayMenosCupos(salida: ReturnType<typeof aSalida>, insc: Inscripcion): boolean {
-  if (!insc.semanas?.length) return Math.max(0, salida.cupos - salida.cuposTomados) < insc.cantidad;
-  return insc.semanas.some((elegida) => {
-    const w = salida.semanas.find((x) => x.id === elegida.id);
-    return !w || diasInscritos(elegida).some((f) => libresDia(w, f) < insc.cantidad);
-  });
-}
-
-/** Deshace una reserva que no alcanzó a llegar a Flow (por ejemplo, si Flow no respondió). */
-export async function cancelarReserva(inscripcionId: string): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.get("estado") !== "pendiente" || !snap.get("cupoReservado")) return;
-    const salidaRef = db.collection("salidas").doc(snap.get("salidaId"));
-    const salidaSnap = await tx.get(salidaRef);
-    tx.update(ref, { estado: "expirada", cupoReservado: false });
-    if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
-  });
-}
-
 /** Sally confirma que recibió el pago de una ficha sin pago en el sitio. */
 export async function confirmarPagoExterno(inscripcionId: string): Promise<void> {
   const ref = db.collection("inscripciones").doc(inscripcionId);
@@ -229,72 +205,4 @@ export async function anularInscripcionExterna(inscripcionId: string): Promise<v
       tx.update(salidaRef, cambiosCupos(salidaSnap, aInscripcion(snap), -1));
     }
   });
-}
-
-/**
- * Registra el resultado de un pago de Flow (según `obtenerEstado`). Es idempotente:
- * Flow puede avisar varias veces el mismo pago, y el retorno del apoderado también lo consulta.
- */
-export async function registrarPago(
-  inscripcionId: string,
-  pago: { flowOrder: number; status: EstadoFlow; monto: number },
-): Promise<void> {
-  const ref = db.collection("inscripciones").doc(inscripcionId);
-  let enviarAvisos = false;
-
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return;
-    const insc = aInscripcion(snap);
-    const salidaRef = db.collection("salidas").doc(insc.salidaId);
-    const salidaSnap = await tx.get(salidaRef);
-
-    // Un aviso tardío de un intento anterior rechazado no debe pisar los datos del pago que sí se aprobó.
-    const avisoViejo =
-      insc.estado === "pagada" && pago.status !== ESTADO_FLOW.pagado && pago.status !== ESTADO_FLOW.anulado;
-    const cambios: Record<string, unknown> = avisoViejo
-      ? {}
-      : { "flow.flowOrder": pago.flowOrder, "flow.status": pago.status };
-
-    if (pago.status === ESTADO_FLOW.pagado) {
-      if (insc.estado !== "pagada") {
-        cambios.estado = "pagada";
-        cambios.pagadoEn = Date.now();
-        if (pago.monto < insc.total) cambios.montoIncompleto = true;
-        if (!insc.cupoReservado) {
-          // Pagó después de que venció la reserva: se vuelve a tomar el cupo.
-          cambios.cupoReservado = true;
-          cambios.sobrecupo = !salidaSnap.exists || hayMenosCupos(aSalida(salidaSnap), insc);
-          if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, insc, 1));
-        }
-      }
-      if (!insc.avisosEnviados) {
-        cambios.avisosEnviados = true;
-        enviarAvisos = true;
-      }
-    } else if (pago.status === ESTADO_FLOW.rechazado || pago.status === ESTADO_FLOW.anulado) {
-      // Un pago rechazado no anula la reserva: el apoderado puede reintentar hasta que venza.
-      if (insc.estado === "pagada" && pago.status === ESTADO_FLOW.anulado) {
-        cambios.estado = "anulada";
-        if (insc.cupoReservado) {
-          cambios.cupoReservado = false;
-          if (salidaSnap.exists) tx.update(salidaRef, cambiosCupos(salidaSnap, insc, -1));
-        }
-      } else if (insc.estado === "pendiente") {
-        cambios.estado = "pendiente";
-      }
-    }
-    if (Object.keys(cambios).length) tx.update(ref, cambios);
-  });
-
-  if (enviarAvisos) {
-    const final = await ref.get();
-    const salida = await db.collection("salidas").doc(final.get("salidaId")).get();
-    try {
-      await enviarAvisosInscripcion(aInscripcion(final), aSalida(salida));
-    } catch (e) {
-      console.error("No se pudieron enviar los avisos", e);
-      await ref.update({ avisosEnviados: false });
-    }
-  }
 }

@@ -80,7 +80,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         i.emergencia.telefono,
         i.comentarios ?? "",
         i.id,
-        i.estado === "por_confirmar" ? "Por confirmar (pago por fuera)" : i.origen === "externo" ? "Pagada por fuera" : "Pagada en el sitio",
+        i.estado === "por_confirmar" ? "Por confirmar (WhatsApp)" : i.origen === "externo" ? "Pagada (WhatsApp)" : "Pagada en el sitio (Flow)",
       ]);
     }
   }
