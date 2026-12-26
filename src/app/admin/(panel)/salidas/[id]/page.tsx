@@ -3,9 +3,6 @@ import { notFound } from "next/navigation";
 import { obtenerSalida } from "@/lib/data";
 import { FormularioSalida } from "../FormularioSalida";
 import { AccionesSalida } from "./AccionesSalida";
-import { tokenEnlaceExterno } from "@/lib/enlace-externo";
-import { urlSitio } from "@/lib/site";
-import { EnlaceSinPago } from "./EnlaceSinPago";
 import { FotosSalida } from "./FotosSalida";
 
 export const metadata = { title: "Editar salida" };
@@ -39,9 +36,6 @@ export default async function EditarSalida({ params, searchParams }: Props) {
         <p className="mb-6 rounded-xl bg-bosque/15 px-4 py-3 text-sm font-medium text-bosque">
           Salida creada. {salida.estado === "publicada" ? "Ya aparece en el sitio (puede tardar hasta un minuto)." : ""}
         </p>
-      )}
-      {salida.estado !== "borrador" && (
-        <EnlaceSinPago url={`${urlSitio()}/salidas/${id}/inscripcion?k=${tokenEnlaceExterno(id)}`} />
       )}
       <FormularioSalida salida={salida} />
       <FotosSalida id={id} fotosIniciales={salida.fotos} />

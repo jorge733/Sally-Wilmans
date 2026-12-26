@@ -1,8 +1,8 @@
 # Club de la Montaña
 
-Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y pagan en línea con Flow. Sally administra todo desde su propio panel.
+Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y coordinan el pago con Sally por WhatsApp. Sally administra todo desde su propio panel.
 
-**Stack:** Next.js en Cloudflare Workers (con OpenNext) · Supabase (base de datos Postgres y fotos) · Flow (flow.cl) · correos con Resend. Antes: Vercel y Firebase.
+**Stack:** Next.js en Cloudflare Workers (con OpenNext) · Supabase (base de datos Postgres y fotos) · correos con Resend. Antes: Vercel y Firebase.
 
 ## Estado
 
@@ -14,7 +14,7 @@ El sitio público y el panel funcionan con datos reales en Supabase. Lo que qued
 - Detalle de cada salida: fecha, lugar, edades, horario, qué llevar, precio, cupos y fotos de la salida. Cuántos cupos quedan se muestra solo cuando quedan 10 o menos (`MOSTRAR_CUPOS_DESDE` en `src/lib/salida-utils.ts`); antes dice «Cupos disponibles».
 - Ficha de inscripción: datos de cada niño, salud, apoderado, contacto de emergencia y autorización.
 - Club de Verano por semanas: la familia elige semanas completas (y días sueltos si la salida tiene precio por día); los cupos se cuentan por día.
-- Pago con Flow, comprobante en `/inscripcion/[id]` y reintento si el pago falla.
+- Pago por WhatsApp directo con Sally: al enviar la ficha, `/inscripcion/[id]` muestra el total y un botón para escribirle con el detalle. Ver *Pagos*.
 - Política de cambios y devoluciones en `/devoluciones` (enlazada desde el pie). Ver **Devoluciones**.
 - Blog en `/blog`: listado y cada artículo en `/blog/[id]`, con portada, fotos, autora, tiempo de lectura y «Sigue leyendo». Los tres más nuevos aparecen en el inicio (solo si hay alguno publicado). Enlazado en el menú y en el pie.
 - Encuesta para jóvenes de 13 a 16 años en `/encuesta` (juegos, actividades, temas y formatos). Se puede destacar con un aviso en el inicio desde el panel.
@@ -24,21 +24,19 @@ El sitio público y el panel funcionan con datos reales en Supabase. Lo que qued
 
 **Correos (Resend)**
 
-- Al pagar: confirmación al apoderado (con un resumen de la política de devoluciones) y aviso a `ADMIN_NOTIFY_EMAIL`. Cada correo sale una sola vez aunque Flow avise dos veces.
+- Al enviar la ficha: resumen al apoderado (con el total a pagar y un resumen de la política de devoluciones) y aviso a `ADMIN_NOTIFY_EMAIL`.
 - Cada respuesta de la encuesta llega también por correo.
 - Sin `RESEND_API_KEY` los correos solo se anotan en la consola.
 
 **Pendiente**
 
-1. Pago real: cargar `FLOW_API_KEY` y `FLOW_SECRET_KEY` de Sally en Cloudflare y hacer una compra de prueba en sandbox.flow.cl.
-2. Verificar el dominio del remitente en Resend.
-3. Dominio propio. Al tenerlo: cambiar `SITE_URL` en Cloudflare, agregar el sitio en Google Search Console, poner el código de verificación en `GOOGLE_SITE_VERIFICATION`, volver a publicar y enviar `/sitemap.xml` desde Search Console. Poner el link del sitio en la bio de Instagram y crear el Perfil de Empresa en Google.
+1. Verificar el dominio del remitente en Resend.
+2. Dominio propio. Al tenerlo: cambiar `SITE_URL` en Cloudflare, agregar el sitio en Google Search Console, poner el código de verificación en `GOOGLE_SITE_VERIFICATION`, volver a publicar y enviar `/sitemap.xml` desde Search Console. Poner el link del sitio en la bio de Instagram y crear el Perfil de Empresa en Google.
 
 ## Panel (/admin)
 
 - **Salidas**: crear, editar, duplicar y borrar salidas; armar las semanas del Club de Verano; subir fotos de cada salida.
 - **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV). Incluye **Contactos para WhatsApp (.vcf)** y **Copiar teléfonos**: ver *Difusión de WhatsApp*.
-- **Inscripción sin pago en el sitio**: el enlace secreto está arriba en la página de editar cada salida publicada y en el botón «Copiar enlace sin pago» de Inscritos. Ver *Pago por fuera*.
 - **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran de Storage al guardar.
 - **Encuesta**: resumen de respuestas y borrar las que no sirvan.
 - **Contenido**: textos de la página de inicio y fotos (portada, quiénes somos y galería, con formato normal, ancha, alta o grande). Lo que no se edite usa los textos de `src/lib/site.ts`.
@@ -60,15 +58,6 @@ WhatsApp no deja que una web agregue contactos ni envíe difusiones sola: la lis
 
 «Copiar teléfonos» copia los números por si prefiere otra vía. Teléfonos que no se pueden leer se omiten.
 
-## Pago por fuera
-
-Para quienes no compran en el sitio, cada salida tiene un enlace secreto (`/salidas/[id]/inscripcion?k=...`, visible al final de la página de la salida en el panel). Con él llenan la misma ficha, pero no pasan por Flow:
-
-- La inscripción queda `por_confirmar` con `origen: "externo"`: el cupo se toma de inmediato y no vence.
-- Llegan los correos (resumen al apoderado y aviso a Sally).
-- En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
-- El enlace sale de firmar el id de la salida con `SESSION_SECRET` (`src/lib/enlace-externo.ts`): no se guarda y no se puede adivinar. Cambiar `SESSION_SECRET` cambia todos los enlaces.
-
 ## Supabase
 
 - Proyecto `club-de-la-montana` en supabase.com (región São Paulo).
@@ -87,14 +76,16 @@ El sitio usaba Firebase (proyecto `clubdelamontana-chile`). Para pasar todo a Su
 
 Después se pueden borrar las variables `FIREBASE_*` de Cloudflare y la página `/admin/migrar` (`src/app/admin/(panel)/migrar` y `src/lib/migracion-firebase.ts`).
 
-## Pagos (Flow)
+## Pagos
 
-1. La ficha llama a `iniciarInscripcion`: reserva el cupo por 30 minutos y crea la orden en Flow.
-2. El apoderado paga en Flow. Flow avisa a `/api/flow/confirmacion` y devuelve al apoderado a `/api/flow/retorno` (con POST), que lo manda a `/inscripcion/[id]`.
-3. En ambos casos se consulta el estado a la API de Flow y se marca la inscripción como pagada. Se envían los correos una sola vez.
-4. Si el pago se rechaza, el cupo sigue guardado y el apoderado puede reintentar desde `/inscripcion/[id]`. Si no paga en 30 minutos, el cupo se libera solo.
+Por ahora no hay pago en línea: el pago se coordina por WhatsApp directo con Sally.
 
-Para probar con dinero ficticio: crea una cuenta en https://sandbox.flow.cl, usa sus credenciales y `FLOW_API_URL=https://sandbox.flow.cl/api`. Flow tiene que poder llegar a la URL del sitio, así que se prueba en la dirección de Cloudflare, no en localhost. En local, `PAGO_SIMULADO=1` salta Flow.
+1. La ficha llama a `inscribir` (`src/app/(sitio)/salidas/[id]/inscripcion/acciones.ts`): la inscripción queda `por_confirmar` con `origen: "externo"`, el cupo se toma de inmediato y no vence.
+2. Llegan los correos (resumen al apoderado con el total a pagar y aviso a Sally).
+3. `/inscripcion/[id]` muestra el total y el botón «Coordinar el pago por WhatsApp», que abre un mensaje a Sally (número de **Ajustes**) con la salida, los niños, el total y el n.º de inscripción.
+4. En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
+
+La integración con Flow (orden de pago, `/api/flow/*`, reintento) se quitó; está en el historial de git si se quiere volver a activar. Las inscripciones antiguas pagadas con Flow se siguen mostrando.
 
 Si corres un segundo servidor de desarrollo en la misma carpeta (por ejemplo, desde otra sesión), usa la configuración `web-aparte` de `.claude/launch.json`: compila en `.next-aparte` en el puerto 3005 para no pisar la carpeta `.next`.
 

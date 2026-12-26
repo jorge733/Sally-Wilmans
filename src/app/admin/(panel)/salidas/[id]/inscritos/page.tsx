@@ -1,13 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { inscripcionesDeSalida, obtenerSalida } from "@/lib/data";
-import { tokenEnlaceExterno } from "@/lib/enlace-externo";
-import { urlSitio } from "@/lib/site";
 import { clp, edadNino, edades, fechaHora, fechaLarga, fechaSalida, hayDato, nombreNino, rangoDias, telefonoInternacional } from "@/lib/format";
 import { diasInscritos, diasSemana, semanaCompleta, textoSemanaInscrita, tomadosEn } from "@/lib/salida-utils";
 import { AccionesPago } from "./AccionesPago";
 import { BotonCopiarTelefonos } from "./BotonCopiarTelefonos";
-import { BotonCopiarEnlace } from "./BotonCopiarEnlace";
 import { BotonImprimir } from "./BotonImprimir";
 import { HojaSalida } from "./HojaSalida";
 
@@ -62,9 +59,6 @@ export default async function Inscritos({ params, searchParams }: Props) {
             Contactos para WhatsApp (.vcf)
           </a>
           <BotonCopiarTelefonos telefonos={telefonos} />
-          {salida.estado !== "borrador" && (
-            <BotonCopiarEnlace url={`${urlSitio()}/salidas/${id}/inscripcion?k=${tokenEnlaceExterno(id)}`} />
-          )}
           <BotonImprimir />
         </div>
       </div>
@@ -199,7 +193,7 @@ export default async function Inscritos({ params, searchParams }: Props) {
                             n.insc.estado === "por_confirmar" ? "bg-acento/15 text-acento" : "bg-bosque/15 text-bosque"
                           }`}
                         >
-                          {n.insc.estado === "por_confirmar" ? "Pago por confirmar" : "Pago por fuera"}
+                          {n.insc.estado === "por_confirmar" ? "Pago por confirmar" : "Pago confirmado"}
                         </span>
                         <div className="no-print">
                           <AccionesPago id={n.insc.id} salidaId={id} confirmada={n.insc.estado === "pagada"} />

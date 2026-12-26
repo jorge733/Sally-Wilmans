@@ -144,7 +144,7 @@ export interface Inscripcion {
   cupoReservado: boolean;
   /** true si se pagó después de que se liberó el cupo y ya no había espacio */
   sobrecupo: boolean;
-  /** Datos del pago en Flow */
+  /** Datos del pago en Flow (solo inscripciones antiguas; hoy el pago se coordina por WhatsApp) */
   flow: {
     token: string | null;
     flowOrder: number | null;

@@ -4,15 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconoFlecha } from "@/components/Iconos";
 import { clp, edades, fechaSalida, nombreNino, rutValido } from "@/lib/format";
-import { diasSemana, libresDia, precioEleccion, textoSemanaInscrita } from "@/lib/salida-utils";
+import { diasSemana, libresDia, precioEleccion } from "@/lib/salida-utils";
 import { GRUPOS_SANGUINEOS, type Salida } from "@/lib/types";
-import { iniciarInscripcion, inscribirSinPago, simularPago, type DatosFicha } from "./acciones";
+import { inscribir, type DatosFicha } from "./acciones";
 
 type NinoFicha = DatosFicha["ninos"][number];
 import { SelectorSemanas } from "./SelectorSemanas";
-
-/** "pago" solo se usa con el pago simulado de desarrollo; en el sitio real se va directo a Flow. */
-type Paso = "ficha" | "pago";
 
 const ninoVacio = (): NinoFicha => ({
   nombre: "",
@@ -31,17 +28,13 @@ export function FormularioInscripcion({
   maxNinos: maxNinosSalida,
   diasAbiertos,
   textoAutorizacion,
-  tokenSinPago,
 }: {
   salida: Salida;
   maxNinos: number;
   /** Días (YYYY-MM-DD) que todavía reciben inscripciones (salidas por semanas) */
   diasAbiertos: string[];
   textoAutorizacion: string;
-  /** Con el enlace secreto de Sally: la ficha se envía sin pagar en el sitio */
-  tokenSinPago?: string;
 }) {
-  const [paso, setPaso] = useState<Paso>("ficha");
   const [ninos, setNinos] = useState<NinoFicha[]>([ninoVacio()]);
   const [apoderado, setApoderado] = useState({ nombre: "", rut: "", email: "", telefono: "" });
   const [emergencia, setEmergencia] = useState({ nombre: "", telefono: "", relacion: "" });
@@ -52,7 +45,6 @@ export function FormularioInscripcion({
   const [aceptaDevoluciones, setAceptaDevoluciones] = useState(false);
   const [error, setError] = useState("");
   const [procesando, setProcesando] = useState(false);
-  const [inscripcionId, setInscripcionId] = useState("");
   const [elegidos, setElegidos] = useState<string[]>([]);
   const router = useRouter();
 
@@ -85,9 +77,6 @@ export function FormularioInscripcion({
           .filter(Boolean)
           .join(" y ")}`
     : `${ninos.length} × ${clp(salida.precio)}`;
-  const textoEleccion = eleccion
-    .map(({ w, dias }) => textoSemanaInscrita({ ...w, dias }))
-    .join(" · ");
 
   function cambiarNino(i: number, campo: keyof NinoFicha, valor: string) {
     setNinos((prev) =>
@@ -131,43 +120,15 @@ export function FormularioInscripcion({
         autoriza,
         aceptaDevoluciones,
       };
-      if (tokenSinPago) {
-        const s = await inscribirSinPago(ficha, tokenSinPago);
-        if (!s.ok) {
-          setError(s.error);
-          setProcesando(false);
-          return;
-        }
-        router.push(`/inscripcion/${s.inscripcionId}`);
-        return;
-      }
-      const r = await iniciarInscripcion(ficha);
+      const r = await inscribir(ficha);
       if (!r.ok) {
         setError(r.error);
         setProcesando(false);
         return;
       }
-      if (r.urlPago) {
-        // Se queda en "procesando" mientras el navegador abre Flow.
-        window.location.assign(r.urlPago);
-        return;
-      }
-      setInscripcionId(r.inscripcionId);
-      setPaso("pago");
-      setProcesando(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      router.push(`/inscripcion/${r.inscripcionId}`);
     } catch {
       setError("No pudimos enviar la inscripción. Revisa tu conexión e intenta de nuevo.");
-      setProcesando(false);
-    }
-  }
-
-  async function pagarSimulado() {
-    setProcesando(true);
-    const r = await simularPago(inscripcionId).catch(() => ({ ok: false }));
-    if (r.ok) router.push(`/inscripcion/${inscripcionId}`);
-    else {
-      setError("No se pudo simular el pago.");
       setProcesando(false);
     }
   }
@@ -181,53 +142,6 @@ export function FormularioInscripcion({
       </div>
     </div>
   );
-
-  if (paso === "pago") {
-    return (
-      <div className="mt-6 space-y-6">
-        {resumen}
-        <div className="overflow-hidden rounded-2xl border border-linea bg-white">
-          <div className="flex items-center justify-between bg-marca px-6 py-4 text-white">
-            <span className="font-semibold">Flow</span>
-            <span className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-semibold">Simulación</span>
-          </div>
-          <div className="space-y-5 p-6">
-            <p className="text-sm text-gris">
-              El pago está simulado (PAGO_SIMULADO=1). En el sitio real, aquí se abre Flow. El cupo ya quedó
-              guardado por 30 minutos.
-            </p>
-            <div className="divide-y divide-linea rounded-xl border border-linea">
-              <div className="flex justify-between p-4 text-sm">
-                <span>
-                  {salida.titulo} × {ninos.length}
-                  {conSemanas && (
-                    <span className="block text-gris">{textoEleccion}</span>
-                  )}
-                </span>
-                <span>{clp(total)}</span>
-              </div>
-              <div className="flex justify-between p-4 font-bold">
-                <span>Total</span>
-                <span>{clp(total)}</span>
-              </div>
-            </div>
-            <button
-              onClick={pagarSimulado}
-              disabled={procesando}
-              className="btn btn-primario w-full disabled:opacity-70"
-            >
-              {procesando ? "Procesando pago…" : `Pagar ${clp(total)}`}
-            </button>
-            {error && (
-              <p role="alert" className="rounded-xl bg-acento/10 px-4 py-3 text-sm font-medium text-acento">
-                {error}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <form onSubmit={enviar} className="mt-6 space-y-6">
@@ -581,16 +495,10 @@ export function FormularioInscripcion({
         <div>
           <div className="text-xs text-gris">{detallePrecio}</div>
           <div className="text-2xl font-bold">{clp(total)}</div>
-          {tokenSinPago && <div className="text-xs text-gris">El pago lo coordinas directo con Sally.</div>}
+          <div className="text-xs text-gris">El pago lo coordinas con Sally por WhatsApp.</div>
         </div>
         <button type="submit" disabled={procesando} className="btn btn-primario disabled:opacity-70">
-          {tokenSinPago ? (
-            procesando ? "Enviando la ficha…" : <>Enviar ficha <IconoFlecha /></>
-          ) : procesando ? (
-            "Preparando el pago…"
-          ) : (
-            <>Ir a pagar <IconoFlecha /></>
-          )}
+          {procesando ? "Enviando la ficha…" : <>Enviar ficha <IconoFlecha /></>}
         </button>
       </div>
     </form>
