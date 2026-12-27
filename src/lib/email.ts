@@ -76,7 +76,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     ["Lugar", esc(salida.lugar)],
     ["Punto de encuentro", esc(salida.puntoEncuentro || "Se avisará por WhatsApp")],
     ["Inscritos", ninos],
-    [externa ? "Total a pagar" : "Total pagado", clp(insc.total)],
+    [externa ? "Total" : "Total pagado", clp(insc.total)],
     ["N.º de inscripción", insc.id],
   ]);
   const llevar = salida.queLlevar.length
@@ -95,7 +95,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     externa ? "¡Ficha recibida!" : "¡Inscripción confirmada!",
     `<p>Hola ${esc(insc.apoderado.nombre.split(" ")[0])}, ${
       externa
-        ? "recibimos la ficha de inscripción y tu cupo quedó guardado. Para pagar, escríbele a Sally por WhatsApp y te enviará los datos; ella confirmará tu inscripción cuando reciba el pago. Este es el resumen:"
+        ? "recibimos la ficha de inscripción y tu cupo quedó guardado. Sally revisará tu pago y confirmará la inscripción. Este es el resumen:"
         : "recibimos tu pago. Este es tu comprobante:"
     }</p>${detalle}${llevar}${devoluciones}${contacto}<p>Nos vemos en la montaña.<br>${SITIO.nombre}</p>`,
   );
@@ -111,7 +111,7 @@ export async function enviarAvisosInscripcion(insc: Inscripcion, salida: Salida)
     )
     .join("");
   const aviso = marco(
-    externa ? "Nueva ficha (pago por WhatsApp)" : "Nueva inscripción pagada",
+    externa ? "Nueva ficha (confirma el pago en el panel)" : "Nueva inscripción pagada",
     `${filas([
       ["Salida", `${esc(salida.titulo)} · ${fechaSalida(salida)}`],
       ...(semanas ? [["Fechas", semanas] as [string, string]] : []),

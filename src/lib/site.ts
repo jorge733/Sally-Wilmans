@@ -11,7 +11,7 @@ export const SITIO = {
   tituloBuscador: "Salidas al cerro para niños en Santiago",
   /** Unos 160 caracteres: lo que Google alcanza a mostrar bajo el título. */
   descripcion:
-    "Salidas al cerro para niños y niñas de 5 a 12 años en Santiago: senderismo, juego libre y vida sana, inspirado en la pedagogía Waldorf. Revisa las fechas e inscríbete en línea.",
+    "Salidas al cerro para niños y niñas de 5 a 12 años en Santiago: senderismo, juego libre y vida sana, inspirado en la pedagogía Waldorf. Revisa las fechas e inscribe a tus hijos.",
   responsable: "Sally Wilmans Cifuentes",
   ciudad: "Santiago, Chile",
   desde: 2018,
@@ -48,16 +48,16 @@ export const PASOS = [
     texto: "Revisa el calendario: lugar, horario y edades.",
   },
   {
-    titulo: "Completa la ficha",
-    texto: "Datos de cada niño, alergias y salud, quién lo retira, contacto de emergencia y tu autorización.",
+    titulo: "Coordina el pago",
+    texto: "Escríbele a Sally por WhatsApp: te envía los datos para pagar.",
   },
   {
-    titulo: "Coordina el pago",
-    texto: "Al enviar la ficha tu cupo queda guardado. Escríbele a Sally por WhatsApp para pagar.",
+    titulo: "Completa la ficha",
+    texto: "Al recibir tu pago, Sally te envía el enlace de la ficha: datos de cada niño, salud, contactos y autorización. Al enviarla, tu cupo queda guardado.",
   },
   {
     titulo: "¡Nos vemos en el cerro!",
-    texto: "Te llega un correo con el comprobante, el punto de encuentro y la lista de lo que deben llevar.",
+    texto: "Te llega un correo con el resumen, el punto de encuentro y la lista de lo que deben llevar.",
   },
 ];
 
@@ -99,7 +99,7 @@ export const PREGUNTAS = [
   },
   {
     p: "¿Cómo pago?",
-    r: "Por ahora, directo con Sally: después de enviar la ficha, escríbele por WhatsApp y te envía los datos para pagar. Ella confirma la inscripción cuando recibe el pago.",
+    r: "Directo con Sally: escríbele por WhatsApp y te envía los datos para pagar. Cuando recibe el pago, te manda el enlace para llenar la ficha de inscripción.",
   },
   {
     p: "¿Qué pasa si llueve o hay mal tiempo?",

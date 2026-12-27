@@ -28,12 +28,15 @@ export function FormularioInscripcion({
   maxNinos: maxNinosSalida,
   diasAbiertos,
   textoAutorizacion,
+  token,
 }: {
   salida: Salida;
   maxNinos: number;
   /** Días (YYYY-MM-DD) que todavía reciben inscripciones (salidas por semanas) */
   diasAbiertos: string[];
   textoAutorizacion: string;
+  /** Clave del enlace secreto que envía Sally después de recibir el pago */
+  token: string;
 }) {
   const [ninos, setNinos] = useState<NinoFicha[]>([ninoVacio()]);
   const [apoderado, setApoderado] = useState({ nombre: "", rut: "", email: "", telefono: "" });
@@ -120,7 +123,7 @@ export function FormularioInscripcion({
         autoriza,
         aceptaDevoluciones,
       };
-      const r = await inscribir(ficha);
+      const r = await inscribir(ficha, token);
       if (!r.ok) {
         setError(r.error);
         setProcesando(false);
@@ -495,7 +498,7 @@ export function FormularioInscripcion({
         <div>
           <div className="text-xs text-gris">{detallePrecio}</div>
           <div className="text-2xl font-bold">{clp(total)}</div>
-          <div className="text-xs text-gris">El pago lo coordinas con Sally por WhatsApp.</div>
+          <div className="text-xs text-gris">Sally confirma tu inscripción al revisar el pago.</div>
         </div>
         <button type="submit" disabled={procesando} className="btn btn-primario disabled:opacity-70">
           {procesando ? "Enviando la ficha…" : <>Enviar ficha <IconoFlecha /></>}

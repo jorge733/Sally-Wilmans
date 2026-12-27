@@ -114,7 +114,7 @@ export function Pie({ ajustes }: { ajustes: AjustesSitio }) {
         </div>
         <div className="text-sm">
           <div className="mb-3 font-semibold text-white">Pagos</div>
-          <p>Después de enviar la ficha, el pago se coordina directo con Sally por WhatsApp.</p>
+          <p>El pago se coordina directo con Sally por WhatsApp. Al recibirlo, ella te envía la ficha de inscripción.</p>
           <Link href="/blog" className="mt-3 block underline underline-offset-4 hover:text-white">
             Blog del club
           </Link>

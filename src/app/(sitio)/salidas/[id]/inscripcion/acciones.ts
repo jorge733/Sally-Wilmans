@@ -5,6 +5,7 @@ import { obtenerAjustes, obtenerSalida } from "@/lib/data";
 import { db } from "@/lib/db";
 import { edades, nombreNino, normalizarRut, rutValido } from "@/lib/format";
 import { GRUPOS_SANGUINEOS } from "@/lib/types";
+import { tokenExternoValido } from "@/lib/enlace-externo";
 import { ErrorInscripcion, reservar } from "@/lib/inscripciones";
 import { enviarAvisosInscripcion } from "@/lib/email";
 import { aSalida } from "@/lib/data";
@@ -61,15 +62,20 @@ const esquema = z.object({
 export type DatosFicha = z.input<typeof esquema>;
 
 /**
- * Envía la ficha: toma el cupo y avisa por correo. Por ahora no hay pago en el sitio:
- * el apoderado coordina el pago con Sally por WhatsApp y ella lo confirma desde el panel.
+ * Envía la ficha: toma el cupo y avisa por correo. Primero se paga: Sally recibe el pago por fuera
+ * y recién ahí envía el enlace secreto de la salida, sin el cual la ficha no se acepta.
+ * Después ella confirma el pago desde el panel.
  */
 export async function inscribir(
   datos: DatosFicha,
+  token: string,
 ): Promise<{ ok: true; inscripcionId: string } | { ok: false; error: string }> {
   const r = esquema.safeParse(datos);
   if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Revisa los datos de la ficha" };
   const d = r.data;
+  if (!tokenExternoValido(d.salidaId, token)) {
+    return { ok: false, error: "Este enlace no es válido. Pide a Sally que te lo envíe de nuevo." };
+  }
 
   const [salida, ajustes] = await Promise.all([obtenerSalida(d.salidaId), obtenerAjustes()]);
   if (!salida) return { ok: false, error: "La salida no existe." };

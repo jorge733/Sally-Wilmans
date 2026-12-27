@@ -1,6 +1,6 @@
 # Club de la Montaña
 
-Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, inscriben a sus hijos y coordinan el pago con Sally por WhatsApp. Sally administra todo desde su propio panel.
+Sitio web del Club de la Montaña (Sally Willmans): las familias ven las próximas salidas, coordinan el pago con Sally por WhatsApp y después llenan la ficha de inscripción con el enlace que ella les envía. Sally administra todo desde su propio panel.
 
 **Stack:** Next.js en Cloudflare Workers (con OpenNext) · Supabase (base de datos Postgres y fotos) · correos con Resend. Antes: Vercel y Firebase.
 
@@ -14,7 +14,7 @@ El sitio público y el panel funcionan con datos reales en Supabase. Lo que qued
 - Detalle de cada salida: fecha, lugar, edades, horario, qué llevar, precio, cupos y fotos de la salida. Cuántos cupos quedan se muestra solo cuando quedan 10 o menos (`MOSTRAR_CUPOS_DESDE` en `src/lib/salida-utils.ts`); antes dice «Cupos disponibles».
 - Ficha de inscripción: datos de cada niño, salud, apoderado, contacto de emergencia y autorización.
 - Club de Verano por semanas: la familia elige semanas completas (y días sueltos si la salida tiene precio por día); los cupos se cuentan por día.
-- Pago por WhatsApp directo con Sally: al enviar la ficha, `/inscripcion/[id]` muestra el total y un botón para escribirle con el detalle. Ver *Pagos*.
+- Primero se paga, directo con Sally por WhatsApp; después ella envía el enlace secreto de la ficha. Ver *Pagos*.
 - Política de cambios y devoluciones en `/devoluciones` (enlazada desde el pie). Ver **Devoluciones**.
 - Blog en `/blog`: listado y cada artículo en `/blog/[id]`, con portada, fotos, autora, tiempo de lectura y «Sigue leyendo». Los tres más nuevos aparecen en el inicio (solo si hay alguno publicado). Enlazado en el menú y en el pie.
 - Encuesta para jóvenes de 13 a 16 años en `/encuesta` (juegos, actividades, temas y formatos). Se puede destacar con un aviso en el inicio desde el panel.
@@ -24,7 +24,7 @@ El sitio público y el panel funcionan con datos reales en Supabase. Lo que qued
 
 **Correos (Resend)**
 
-- Al enviar la ficha: resumen al apoderado (con el total a pagar y un resumen de la política de devoluciones) y aviso a `ADMIN_NOTIFY_EMAIL`.
+- Al enviar la ficha: resumen al apoderado (con el total y un resumen de la política de devoluciones) y aviso a `ADMIN_NOTIFY_EMAIL`.
 - Cada respuesta de la encuesta llega también por correo.
 - Sin `RESEND_API_KEY` los correos solo se anotan en la consola.
 
@@ -37,6 +37,7 @@ El sitio público y el panel funcionan con datos reales en Supabase. Lo que qued
 
 - **Salidas**: crear, editar, duplicar y borrar salidas; armar las semanas del Club de Verano; subir fotos de cada salida.
 - **Inscritos**: fichas de cada salida, para imprimir o descargar en planilla (CSV). Incluye **Contactos para WhatsApp (.vcf)** y **Copiar teléfonos**: ver *Difusión de WhatsApp*.
+- **Enlace de la ficha**: está arriba en la página de editar cada salida publicada y en el botón «Copiar enlace de la ficha» de Inscritos. Ver *Pagos*.
 - **Blog**: escribir, editar y borrar artículos (título, resumen, fecha, portada y texto), como borrador o publicados. El editor tiene botones de formato, fotos dentro del texto y vista previa. El formato está explicado en `src/lib/blog.ts`. La dirección de cada artículo sale del título al crearlo y no cambia después. Las fotos que se quitan o reemplazan se borran de Storage al guardar.
 - **Encuesta**: resumen de respuestas y borrar las que no sirvan.
 - **Contenido**: textos de la página de inicio y fotos (portada, quiénes somos y galería, con formato normal, ancha, alta o grande). Lo que no se edite usa los textos de `src/lib/site.ts`.
@@ -78,12 +79,14 @@ Después se pueden borrar las variables `FIREBASE_*` de Cloudflare y la página 
 
 ## Pagos
 
-Por ahora no hay pago en línea: el pago se coordina por WhatsApp directo con Sally.
+No hay pago en línea: primero se paga directo a Sally y después se llena la ficha.
 
-1. La ficha llama a `inscribir` (`src/app/(sitio)/salidas/[id]/inscripcion/acciones.ts`): la inscripción queda `por_confirmar` con `origen: "externo"`, el cupo se toma de inmediato y no vence.
-2. Llegan los correos (resumen al apoderado con el total a pagar y aviso a Sally).
-3. `/inscripcion/[id]` muestra el total y el botón «Coordinar el pago por WhatsApp», que abre un mensaje a Sally (número de **Ajustes**) con la salida, los niños, el total y el n.º de inscripción.
+1. El botón de cada salida abre WhatsApp con un mensaje a Sally (número de **Ajustes**) para pedir los datos de pago.
+2. Cuando recibe el pago, Sally envía el enlace secreto de esa salida (`/salidas/[id]/inscripcion?k=...`), que copia desde el panel. Sin la clave, la página no muestra la ficha y el servidor no la acepta.
+3. La ficha llama a `inscribir` (`src/app/(sitio)/salidas/[id]/inscripcion/acciones.ts`): la inscripción queda `por_confirmar` con `origen: "externo"`, el cupo se toma en ese momento (no al pagar) y no vence. Llegan los correos.
 4. En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
+
+El enlace es uno por salida y sirve para cualquiera que lo tenga; por eso el pago se confirma igual en Inscritos. Sale de firmar el id de la salida con `SESSION_SECRET` (`src/lib/enlace-externo.ts`): no se guarda. Cambiar `SESSION_SECRET` cambia todos los enlaces.
 
 La integración con Flow (orden de pago, `/api/flow/*`, reintento) se quitó; está en el historial de git si se quiere volver a activar. Las inscripciones antiguas pagadas con Flow se siguen mostrando.
 

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obtenerSalida } from "@/lib/data";
+import { enlaceFicha } from "@/lib/enlace-externo";
 import { FormularioSalida } from "../FormularioSalida";
 import { AccionesSalida } from "./AccionesSalida";
+import { EnlaceFicha } from "./EnlaceFicha";
 import { FotosSalida } from "./FotosSalida";
 
 export const metadata = { title: "Editar salida" };
@@ -37,6 +39,7 @@ export default async function EditarSalida({ params, searchParams }: Props) {
           Salida creada. {salida.estado === "publicada" ? "Ya aparece en el sitio (puede tardar hasta un minuto)." : ""}
         </p>
       )}
+      {salida.estado !== "borrador" && <EnlaceFicha url={enlaceFicha(id)} />}
       <FormularioSalida salida={salida} />
       <FotosSalida id={id} fotosIniciales={salida.fotos} />
       <AccionesSalida id={id} />

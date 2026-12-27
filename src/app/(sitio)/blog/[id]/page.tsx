@@ -92,7 +92,7 @@ export default async function PaginaArticulo({ params }: Props) {
           <div className="mt-14 flex flex-col gap-4 rounded-3xl bg-marca p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-8">
             <div>
               <p className="mano text-3xl">¿Vamos al cerro?</p>
-              <p className="mt-1 text-marca-claro">Revisa las próximas salidas e inscribe a tus hijos en línea.</p>
+              <p className="mt-1 text-marca-claro">Revisa las próximas salidas e inscribe a tus hijos.</p>
             </div>
             <Link href="/#salidas" className="btn btn-primario shrink-0">
               Ver próximas fechas
