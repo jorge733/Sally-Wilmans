@@ -18,9 +18,9 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
   if (!insc) notFound();
   const [salida, ajustes] = await Promise.all([obtenerSalida(insc.salidaId), obtenerAjustes()]);
 
-  const mensajePago = `Hola Sally, envié la ficha de inscripción para "${insc.salidaTitulo}": ${insc.ninos
+  const mensajeFicha = `Hola Sally, envié la ficha de inscripción para "${insc.salidaTitulo}": ${insc.ninos
     .map(nombreNino)
-    .join(", ")}. Total: ${clp(insc.total)} (N.º de inscripción ${insc.id}). ¿Cómo hago el pago?`;
+    .join(", ")}. Total: ${clp(insc.total)} (N.º de inscripción ${insc.id}).`;
 
   const resumen = (
     <div className="rounded-2xl bg-marca p-5 text-white">
@@ -53,20 +53,20 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
             Tu cupo quedó guardado. Enviamos un resumen a <b className="text-tinta">{insc.apoderado.email}</b>.
           </p>
           <div className="mt-6 rounded-xl bg-crema p-5">
-            <div className="text-sm text-gris">Total a pagar</div>
+            <div className="text-sm text-gris">Total de la inscripción</div>
             <div className="text-2xl font-bold">{clp(insc.total)}</div>
             <p className="mt-2 text-sm text-gris">
-              El pago se coordina directo con Sally por WhatsApp. Escríbele para recibir los datos de pago; ella
-              confirma tu inscripción cuando lo reciba.
+              Sally revisará tu pago y confirmará la inscripción. Si te falta pagar o tienes dudas, escríbele por
+              WhatsApp.
             </p>
             {ajustes.whatsapp && (
               <a
-                href={linkWhatsapp(ajustes.whatsapp, mensajePago)}
+                href={linkWhatsapp(ajustes.whatsapp, mensajeFicha)}
                 target="_blank"
                 rel="noopener"
                 className="btn btn-primario mt-4"
               >
-                <IconoWhatsapp className="size-5" /> Coordinar el pago por WhatsApp
+                <IconoWhatsapp className="size-5" /> Avisar a Sally por WhatsApp
               </a>
             )}
           </div>
@@ -167,8 +167,8 @@ export default async function PaginaEstadoInscripcion({ params }: Props) {
       <Aviso titulo="Esta inscripción no está vigente">
         El cupo se liberó. Si ya pagaste, escríbenos y lo revisamos.
         <div className="mt-6">
-          <Link href={`/salidas/${insc.salidaId}/inscripcion`} className="btn btn-primario">
-            Inscribir de nuevo
+          <Link href={`/salidas/${insc.salidaId}`} className="btn btn-primario">
+            Ver la salida
           </Link>
         </div>
       </Aviso>

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { inscripcionesDeSalida, obtenerSalida } from "@/lib/data";
+import { enlaceFicha } from "@/lib/enlace-externo";
 import { clp, edadNino, edades, fechaHora, fechaLarga, fechaSalida, hayDato, nombreNino, rangoDias, telefonoInternacional } from "@/lib/format";
 import { diasInscritos, diasSemana, semanaCompleta, textoSemanaInscrita, tomadosEn } from "@/lib/salida-utils";
 import { AccionesPago } from "./AccionesPago";
+import { BotonCopiarEnlace } from "../BotonCopiarEnlace";
 import { BotonCopiarTelefonos } from "./BotonCopiarTelefonos";
 import { BotonImprimir } from "./BotonImprimir";
 import { HojaSalida } from "./HojaSalida";
@@ -51,7 +53,7 @@ export default async function Inscritos({ params, searchParams }: Props) {
             {edades(salida.edadMin, salida.edadMax)}
           </p>
         </div>
-        <div className="no-print flex gap-2">
+        <div className="no-print flex flex-wrap gap-2">
           <a href={`/admin/salidas/${id}/inscritos/csv`} className="btn btn-secundario px-4 py-2 text-sm text-marca">
             Descargar planilla
           </a>
@@ -59,6 +61,7 @@ export default async function Inscritos({ params, searchParams }: Props) {
             Contactos para WhatsApp (.vcf)
           </a>
           <BotonCopiarTelefonos telefonos={telefonos} />
+          {salida.estado !== "borrador" && <BotonCopiarEnlace url={enlaceFicha(id)} />}
           <BotonImprimir />
         </div>
       </div>

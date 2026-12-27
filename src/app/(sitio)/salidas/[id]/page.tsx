@@ -3,16 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   IconoCalendario,
-  IconoFlecha,
   IconoLugar,
   IconoNinos,
   IconoReloj,
+  IconoWhatsapp,
 } from "@/components/Iconos";
 import { GaleriaSalida } from "@/components/GaleriaSalida";
 import { Paisaje } from "@/components/Paisaje";
 import { EstadoCupos, precioSemana, textoPrecio } from "@/components/TarjetaSalida";
 import { obtenerAjustes, obtenerSalida } from "@/lib/data";
-import { clp, diasHabiles, edades, fechaSalida, linkWhatsapp, rangoDias } from "@/lib/format";
+import { clp, diasHabiles, edades, fechaSalida, linkWhatsapp, mensajeReserva, rangoDias } from "@/lib/format";
 import { MOSTRAR_CUPOS_DESDE, libresSemana, porDia, porSemanas, salidaAbierta, semanaAbierta, textoCuposLibres, varianteDe } from "@/lib/salida-utils";
 import { OG_BASE } from "@/lib/site";
 import { JsonLd, eventoSalida } from "@/lib/datos-estructurados";
@@ -162,16 +162,21 @@ export default async function DetalleSalida({ params }: Props) {
               </>
             )}
             {abierta ? (
-              <Link href={`/salidas/${salida.id}/inscripcion`} className="btn btn-primario mt-6 w-full">
-                {porDia(salida) ? "Elegir días" : porSemanas(salida) ? "Elegir semanas" : "Inscribir"} <IconoFlecha />
-              </Link>
+              <a
+                href={linkWhatsapp(ajustes.whatsapp, mensajeReserva(salida))}
+                target="_blank"
+                rel="noopener"
+                className="btn btn-primario mt-6 w-full"
+              >
+                <IconoWhatsapp className="size-5" /> Inscribir por WhatsApp
+              </a>
             ) : (
               <div className="mt-6 rounded-xl bg-crema p-4 text-center text-sm">
                 {porSemanas(salida) ? "No quedan semanas con cupos." : "Esta salida está completa."} Escríbenos si
                 quieres quedar en lista de espera.
               </div>
             )}
-            <p className="mt-4 text-center text-xs text-gris">Envías la ficha y coordinas el pago con Sally por WhatsApp</p>
+            <p className="mt-4 text-center text-xs text-gris">Pagas directo a Sally y ella te envía el enlace de la ficha</p>
             <a
               href={linkWhatsapp(ajustes.whatsapp, `Hola, tengo una duda sobre la salida "${salida.titulo}"`)}
               target="_blank"

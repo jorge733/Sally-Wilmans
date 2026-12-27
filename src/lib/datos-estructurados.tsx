@@ -103,7 +103,7 @@ export function eventoSalida(s: Salida): Json {
     organizer: { "@type": "Organization", name: SITIO.nombre, url: `${base}/` },
     offers: {
       "@type": "Offer",
-      url: `${url}/inscripcion`,
+      url,
       price: s.precio,
       priceCurrency: "CLP",
       availability: salidaAbierta(s) ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
