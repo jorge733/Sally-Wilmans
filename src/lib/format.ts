@@ -54,11 +54,6 @@ export function linkWhatsapp(numero: string, mensaje?: string): string {
   return `https://wa.me/${n}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ""}`;
 }
 
-/** Mensaje con que una familia le pide a Sally los datos de pago de una salida. */
-export function mensajeReserva(s: { titulo: string; fecha: string; fechaFin?: string | null }): string {
-  return `Hola Sally, quiero inscribirme en "${s.titulo}" (${fechaSalida(s)}). ¿Me envías los datos para pagar?`;
-}
-
 /** Fecha de una salida, o rango si dura varios días: "lunes 11 al viernes 15 de enero". */
 export function fechaSalida(s: { fecha: string; fechaFin?: string | null }, conAnio = false): string {
   if (!s.fechaFin || s.fechaFin === s.fecha) return fechaLarga(s.fecha, conAnio);

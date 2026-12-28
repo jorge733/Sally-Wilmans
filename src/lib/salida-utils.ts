@@ -1,4 +1,4 @@
-import { hoyChile, listaDias, rangoDias, sumarDias } from "./format";
+import { clp, hoyChile, listaDias, rangoDias, sumarDias } from "./format";
 import type { Salida, Semana, SemanaInscrita } from "./types";
 
 /** La familia elige semanas (Club de Verano), y días sueltos si la salida tiene precio por día. */
@@ -129,3 +129,48 @@ export function varianteDe(id: string): number {
 
 /** Máximo de fotos por salida */
 export const MAX_FOTOS_SALIDA = 12;
+
+/**
+ * Lo que eligió la familia (días de las semanas del club y cantidad de niños): cada semana con sus
+ * días, el total, el detalle del precio y cuántos niños caben como máximo en los días elegidos.
+ * Lo usan la elección previa al pago y la ficha, para que calculen lo mismo.
+ */
+export function calcularEleccion(
+  salida: Pick<Salida, "semanas" | "precioDia" | "precio">,
+  elegidos: string[],
+  cantidad: number,
+  maxNinosSalida: number,
+) {
+  const conSemanas = porSemanas(salida);
+  const conDias = porDia(salida);
+  const eleccion = salida.semanas
+    .map((w) => ({ w, dias: diasSemana(w).filter((f) => elegidos.includes(f)) }))
+    .filter((x) => x.dias.length > 0);
+  const precioNino = conSemanas
+    ? eleccion.reduce((t, { w, dias }) => t + precioEleccion(w, dias.length, salida.precioDia), 0)
+    : salida.precio;
+  const maxNinos = eleccion.length
+    ? Math.min(maxNinosSalida, ...eleccion.flatMap(({ w, dias }) => dias.map((f) => libresDia(w, f))))
+    : maxNinosSalida;
+  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+  const semanasCompletas = eleccion.filter(({ w, dias }) => dias.length === diasSemana(w).length).length;
+  const diasSueltos = eleccion.reduce((t, { w, dias }) => t + (dias.length === diasSemana(w).length ? 0 : dias.length), 0);
+  const detalle = conSemanas
+    ? eleccion.length === 0
+      ? conDias
+        ? "Elige al menos un día"
+        : "Elige al menos una semana"
+      : `${plural(cantidad, "niño", "niños")} × ${[
+          semanasCompletas ? plural(semanasCompletas, "semana", "semanas") : "",
+          diasSueltos ? plural(diasSueltos, "día", "días") : "",
+        ]
+          .filter(Boolean)
+          .join(" y ")}`
+    : `${cantidad} × ${clp(salida.precio)}`;
+  /** Una línea por semana: «Semana del 5 al 9 de enero» o los días sueltos. */
+  const fechas = eleccion.map(({ w, dias }) => textoSemanaInscrita({ ...w, dias }));
+  return { conSemanas, conDias, eleccion, total: precioNino * cantidad, maxNinos, detalle, fechas };
+}
+
+/** Clave en el navegador donde queda lo elegido antes de pagar, para traerlo a la ficha. */
+export const claveEleccion = (salidaId: string) => `eleccion:${salidaId}`;
