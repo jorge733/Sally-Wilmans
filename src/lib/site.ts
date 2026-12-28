@@ -49,7 +49,7 @@ export const PASOS = [
   },
   {
     titulo: "Coordina el pago",
-    texto: "Escríbele a Sally por WhatsApp: te envía los datos para pagar.",
+    texto: "Elige los días y cuántos niños van: el mensaje a Sally por WhatsApp sale listo y ella te envía los datos para pagar.",
   },
   {
     titulo: "Completa la ficha",

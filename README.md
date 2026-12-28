@@ -81,8 +81,8 @@ Después se pueden borrar las variables `FIREBASE_*` de Cloudflare y la página 
 
 No hay pago en línea: primero se paga directo a Sally y después se llena la ficha.
 
-1. El botón de cada salida abre WhatsApp con un mensaje a Sally (número de **Ajustes**) para pedir los datos de pago.
-2. Cuando recibe el pago, Sally envía el enlace secreto de esa salida (`/salidas/[id]/inscripcion?k=...`), que copia desde el panel. Sin la clave, la página no muestra la ficha y el servidor no la acepta.
+1. El botón de cada salida lleva a `/salidas/[id]/inscripcion`. Sin la clave, ahí la familia elige los días o semanas y cuántos niños van, ve el total y pulsa «Enviar por WhatsApp»: se abre un mensaje a Sally (número de **Ajustes**) con las fechas elegidas, la cantidad de niños y el total (`ReservaWhatsapp.tsx`). Lo elegido queda guardado en el navegador y la ficha lo trae ya marcado.
+2. Cuando recibe el pago, Sally envía el enlace secreto de esa salida (`/salidas/[id]/inscripcion?k=...`), que copia desde el panel. Sin la clave, la página no muestra la ficha (solo la elección) y el servidor no la acepta.
 3. La ficha llama a `inscribir` (`src/app/(sitio)/salidas/[id]/inscripcion/acciones.ts`): la inscripción queda `por_confirmar` con `origen: "externo"`, el cupo se toma en ese momento (no al pagar) y no vence. Llegan los correos.
 4. En **Inscritos** aparece con «Pago por confirmar»; Sally pulsa **Confirmar pago** (pasa a `pagada` y recién ahí suma a «Recaudado») o **Anular** (libera el cupo).
 

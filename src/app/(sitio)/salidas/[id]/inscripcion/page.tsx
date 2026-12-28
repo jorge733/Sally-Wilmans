@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { obtenerAjustes, obtenerSalida } from "@/lib/data";
 import { liberarReservasVencidas } from "@/lib/inscripciones";
 import { tokenExternoValido } from "@/lib/enlace-externo";
-import { hoyChile, mensajeReserva, linkWhatsapp } from "@/lib/format";
+import { hoyChile } from "@/lib/format";
 import { cuposLibres, diaAbierto, diasSemana, porDia, salidaAbierta, semanaCompletaAbierta } from "@/lib/salida-utils";
 import type { Salida } from "@/lib/types";
-import { IconoWhatsapp } from "@/components/Iconos";
 import { FormularioInscripcion } from "./FormularioInscripcion";
+import { ReservaWhatsapp } from "./ReservaWhatsapp";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string | string[] }> };
 
@@ -53,21 +53,12 @@ export default async function PaginaInscripcion({ params, searchParams }: Props)
             token={token}
           />
         ) : salidaAbierta(salida) ? (
-          <div className="mt-6 rounded-2xl bg-white p-8 text-center">
-            <h1 className="text-2xl font-semibold text-marca">Primero coordina el pago con Sally</h1>
-            <p className="mt-3 text-gris">
-              Cuando reciba tu pago, te enviará por WhatsApp el enlace para llenar la ficha de inscripción. Si ya
-              tienes un enlace y ves este mensaje, pídele que te lo envíe de nuevo.
-            </p>
-            <a
-              href={linkWhatsapp(ajustes.whatsapp, mensajeReserva(salida))}
-              target="_blank"
-              rel="noopener"
-              className="btn btn-primario mt-6"
-            >
-              <IconoWhatsapp className="size-5" /> Escribir por WhatsApp
-            </a>
-          </div>
+          <ReservaWhatsapp
+            salida={salida}
+            maxNinos={Math.min(cuposLibres(salida), 5)}
+            diasAbiertos={diasAbiertos(salida)}
+            whatsapp={ajustes.whatsapp}
+          />
         ) : (
           <div className="mt-6 rounded-2xl bg-white p-8 text-center">
             <h1 className="text-2xl font-semibold text-marca">Esta salida ya está completa</h1>

@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IconoFlecha } from "@/components/Iconos";
 import { clp, edades, fechaSalida, nombreNino, rutValido } from "@/lib/format";
-import { diasSemana, libresDia, precioEleccion } from "@/lib/salida-utils";
+import { calcularEleccion, claveEleccion } from "@/lib/salida-utils";
 import { GRUPOS_SANGUINEOS, type Salida } from "@/lib/types";
 import { inscribir, type DatosFicha } from "./acciones";
 
@@ -51,35 +51,30 @@ export function FormularioInscripcion({
   const [elegidos, setElegidos] = useState<string[]>([]);
   const router = useRouter();
 
-  const conSemanas = salida.semanas.length > 0;
-  const conDias = conSemanas && Boolean(salida.precioDia);
-  // Lo elegido en cada semana, en el orden del calendario.
-  const eleccion = salida.semanas
-    .map((w) => ({ w, dias: diasSemana(w).filter((f) => elegidos.includes(f)) }))
-    .filter((x) => x.dias.length > 0);
-  const precioNino = conSemanas
-    ? eleccion.reduce((t, { w, dias }) => t + precioEleccion(w, dias.length, salida.precioDia), 0)
-    : salida.precio;
-  const total = precioNino * ninos.length;
-  // No se pueden agregar más niños de los que caben en el día más lleno de los elegidos.
-  const maxNinos = eleccion.length
-    ? Math.min(maxNinosSalida, ...eleccion.flatMap(({ w, dias }) => dias.map((f) => libresDia(w, f))))
-    : maxNinosSalida;
-  const semanasCompletas = eleccion.filter(({ w, dias }) => dias.length === diasSemana(w).length).length;
-  const diasSueltos = eleccion.reduce((t, { w, dias }) => t + (dias.length === diasSemana(w).length ? 0 : dias.length), 0);
-  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
-  const detallePrecio = conSemanas
-    ? eleccion.length === 0
-      ? conDias
-        ? "Elige al menos un día"
-        : "Elige al menos una semana"
-      : `${plural(ninos.length, "niño", "niños")} × ${[
-          semanasCompletas ? plural(semanasCompletas, "semana", "semanas") : "",
-          diasSueltos ? plural(diasSueltos, "día", "días") : "",
-        ]
-          .filter(Boolean)
-          .join(" y ")}`
-    : `${ninos.length} × ${clp(salida.precio)}`;
+  const { conSemanas, conDias, eleccion, total, maxNinos, detalle: detallePrecio } = calcularEleccion(
+    salida,
+    elegidos,
+    ninos.length,
+    maxNinosSalida,
+  );
+
+  // Trae los días y la cantidad de niños que la familia eligió antes de pagar (si los eligió en este navegador).
+  useEffect(() => {
+    try {
+      const guardado = JSON.parse(localStorage.getItem(claveEleccion(salida.id)) ?? "null") as {
+        dias?: string[];
+        ninos?: number;
+      } | null;
+      if (!guardado) return;
+      const abiertos = new Set(diasAbiertos);
+      const dias = (guardado.dias ?? []).filter((f) => abiertos.has(f));
+      if (dias.length) setElegidos(dias);
+      const n = Math.min(Math.max(1, guardado.ninos ?? 1), maxNinosSalida);
+      if (n > 1) setNinos(Array.from({ length: n }, ninoVacio));
+    } catch {
+      // Sin acceso al almacenamiento del navegador: se elige de nuevo.
+    }
+  }, [salida.id, diasAbiertos, maxNinosSalida]);
 
   function cambiarNino(i: number, campo: keyof NinoFicha, valor: string) {
     setNinos((prev) =>
@@ -129,6 +124,9 @@ export function FormularioInscripcion({
         setProcesando(false);
         return;
       }
+      try {
+        localStorage.removeItem(claveEleccion(salida.id));
+      } catch {}
       router.push(`/inscripcion/${r.inscripcionId}`);
     } catch {
       setError("No pudimos enviar la inscripción. Revisa tu conexión e intenta de nuevo.");
